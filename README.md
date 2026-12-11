@@ -1,0 +1,96 @@
+# ENTSO-E Power Explorer
+
+A static dashboard (GitHub Pages) for exploring and downloading European electricity data from the
+[ENTSO-E Transparency Platform](https://transparency.entsoe.eu): generation by type, load and forecasts,
+day-ahead prices, installed capacity, cross-border flows and schedules, net positions, hydro reservoirs and
+imbalance prices, with hourly detail across days, weeks or months.
+
+**Live site:** https://stephj997.github.io/entsoe-dashboard/
+
+## What it does
+
+- **Explorer**: stacked panels (generation mix, prices, load and residual load, cross-border net imports,
+  wind and solar vs forecast, capacity factors, net position, forecast errors, reservoirs, imbalance) on one
+  shared time axis. Hover shows the same hour in every panel; drag on any chart to zoom all of them
+  (Ctrl + wheel also zooms, the slider under the last panel pans).
+- **Units and resolution**: 15 min, hour, day, week, month; MW / GW (average power) or MWh / GWh / TWh
+  (energy per interval). Times in the zone's local time, CET/CEST or UTC (DST days handled: 23/25-hour days).
+- **Compare zones**: one metric (price, residual load, wind, renewable share, gas, net imports…) for up to
+  8 zones, overlaid or one panel each, with a summary table.
+- **Heatmap**: hour of day × day for any metric.
+- **Events**: dunkelflaute finder (rolling wind/solar capacity factor below a threshold), extreme hours
+  (prices, load, residual load, imports, renewable share) with context, negative-price runs. "Show" jumps the
+  Explorer to the episode.
+- **Statistics**: energy and share by type, capacity factors, capture prices and capture rates, base/peak/
+  off-peak/load-weighted prices, negative hours, peak and minimum load and residual load.
+- **Download**: Excel (one sheet per zone, real date cells), wide CSV or long CSV; per-panel CSV/PNG too.
+
+## How the data gets to the page
+
+The ENTSO-E API sends no CORS headers, so a browser page cannot read it directly. Two routes:
+
+1. **Live, through your relay** (any zone, any period): a tiny Cloudflare Worker (`worker/worker.js`)
+   forwards requests to `web-api.tp.entsoe.eu`. You paste the relay URL and your API token in **Setup**;
+   the token stays in your browser (session only unless you tick "remember") and is sent only to your relay.
+2. **Daily snapshot, no token needed** (zones in `snapshot.config.json`): the GitHub Actions workflow
+   downloads data with the `ENTSOE_API_KEY` secret and publishes it with the site as gzipped chunks.
+   The data lives on the `snapshot-data` branch, force-pushed each run, so the repository history doesn't grow.
+
+Loaded chunks (dataset × zone × month) are cached in the browser (IndexedDB). Settled months are reused;
+recent ones are refreshed.
+
+## Setup
+
+### 1. Relay (Cloudflare Worker, free tier)
+
+Dashboard route: Cloudflare → *Workers & Pages* → *Create* → *Worker* → name `entsoe-relay` → *Deploy* →
+*Edit code* → paste `worker/worker.js` → *Deploy*. Then *Settings → Variables and secrets* → add
+`ALLOWED_ORIGINS` = `https://stephj997.github.io`.
+CLI route: `cd worker && npx wrangler deploy`.
+
+Open the site → **Setup** → paste `https://entsoe-relay.<your-subdomain>.workers.dev` and your token →
+*Test connection* → *Save*.
+
+### 2. Snapshot (optional but recommended)
+
+Repository → *Settings → Secrets and variables → Actions* → *New repository secret*:
+`ENTSOE_API_KEY` = your token. Then *Actions → Snapshot data & deploy site → Run workflow*.
+The first run backfills from `from` in `snapshot.config.json` (newest first, 45 minutes per run;
+later daily runs continue and keep the recent month fresh).
+
+## Datasets
+
+| id | ENTSO-E item | API document |
+|---|---|---|
+| `gen` | Actual generation per production type (16.1.B&C) | A75 / A16 |
+| `load` | Actual total load (6.1.A) and day-ahead forecast (6.1.B) | A65 / A16, A01 |
+| `price` | Day-ahead prices (12.1.D) | A44 (sequence 1 for DE-LU/AT; DE-AT-LU before Oct 2018) |
+| `cap` | Installed capacity per production type (14.1.A) | A68 / A33 |
+| `wsf` | Wind and solar day-ahead forecast (14.1.D) | A69 / A01 |
+| `flows` | Physical cross-border flows, all borders (12.1.G) | A11 |
+| `sched` | Scheduled commercial exchanges, total (12.1.F) | A09 / A05 |
+| `netpos` | Net position, day-ahead (12.1.E) | A25 / B09 |
+| `hydro` | Reservoir filling, weekly (16.1.D) | A72 / A16 |
+| `imb` | Imbalance prices (17.1.G) | A85 (zip) |
+| `imbvol` | Imbalance volumes (17.1.H) | A86 (zip) |
+
+Parsing follows the conventions of [entsoe-py](https://github.com/EnergieID/entsoe-py): A03 curves repeat
+the last value for missing positions; 15-minute SDAC prices are preferred from 1 Oct 2025; storage pumping
+is shown as negative generation; net position is + export. Derived series: residual load
+(load − wind − solar), net imports per border (+ import), renewable share, capacity factors, forecast errors.
+
+## Development
+
+No build step: plain ES modules, ECharts and SheetJS from jsDelivr, `vendor/fflate.js` for zip/gzip.
+
+```
+node tests/run.mjs                      # parser, resampling and analysis tests
+ENTSOE_API_KEY=... node scripts/snapshot.mjs
+python3 -m http.server                  # then open http://localhost:8000
+```
+
+Ideas taken from: entsoe-py (chunking, quirks), python-entsoe (namespaced datasets), entsoe-api-client
+(JS/zip handling), Transparency++ (forecast errors, data quality), Energy-Charts (fuel colours and stack order).
+
+Data: ENTSO-E Transparency Platform. Items on ENTSO-E's list of data available for free re-use are CC BY 4.0;
+credit "ENTSO-E Transparency Platform" when you publish figures.

@@ -1,0 +1,7 @@
+{
+  "_comment": "Areas and datasets pre-downloaded by GitHub Actions into data/ (served with the site, no API key needed). Edit and push to change. Dataset ids: gen, load, price, cap, wsf, flows, sched, netpos, hydro, imb, imbvol.",
+  "areas": ["DE_LU", "FR", "IT", "IT_NORD", "ES", "NL"],
+  "datasets": ["gen", "load", "price", "cap", "wsf", "flows", "netpos", "hydro"],
+  "from": "2024-01",
+  "maxMinutesPerRun": 45
+}

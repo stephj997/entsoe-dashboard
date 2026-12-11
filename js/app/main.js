@@ -1,0 +1,372 @@
+import { AREAS, AREA_BY_KEY } from '../core/areas.js';
+import { DATASETS } from '../core/datasets.js';
+import { resample } from '../core/frame.js';
+import { localToUtc, tzOffset, DAY, fmtLocal } from '../core/time.js';
+import { PANELS, buildPanel } from './charts.js';
+import { Snapshot, loadSettings, makeLoader } from './sources.js';
+import { esc, el, download } from './format.js';
+import * as views from './views.js';
+
+// ---------------- state ----------------
+const today = new Date();
+const iso = d => d.toISOString().slice(0, 10);
+const addDays = (s, k) => iso(new Date(Date.parse(s) + k * DAY));
+
+export const state = {
+  zone: 'DE_LU',
+  from: addDays(iso(today), -14),
+  to: addDays(iso(today), -1),
+  res: 'hour',
+  unit: 'MWh',
+  tz: 'zone',
+  tab: 'explorer',
+  panels: new Set(PANELS.filter(p => p.on).map(p => p.id)),
+  opts: { group: false, imports: true, sched: false, fcst: true },
+};
+
+export const app = {
+  settings: loadSettings(),
+  snapshot: new Snapshot(),
+  loader: null,
+  frame: null, // currently loaded explorer frame
+  charts: [],
+};
+
+export const EXAMPLES = [
+  { label: 'DE dunkelflaute, 2–8 Nov 2024', zone: 'DE_LU', from: '2024-11-02', to: '2024-11-08' },
+  { label: 'DE dunkelflaute and price spike, 10–14 Dec 2024', zone: 'DE_LU', from: '2024-12-09', to: '2024-12-14' },
+  { label: 'Iberian blackout, 28 Apr 2025', zone: 'ES', from: '2025-04-26', to: '2025-04-30' },
+  { label: 'DE record negative prices, early Jul 2023', zone: 'DE_LU', from: '2023-06-30', to: '2023-07-04' },
+  { label: 'Gas crisis price peak, late Aug 2022 (FR)', zone: 'FR', from: '2022-08-22', to: '2022-08-31' },
+  { label: 'January 2017 cold spell (FR)', zone: 'FR', from: '2017-01-16', to: '2017-01-27' },
+];
+
+// ---------------- helpers ----------------
+const $ = id => document.getElementById(id);
+
+export function displayTz(zone = state.zone) {
+  return state.tz === 'zone' ? AREA_BY_KEY[zone]?.tz ?? 'Europe/Brussels' : state.tz;
+}
+
+export function rangeUtc(zone = state.zone) {
+  const tz = displayTz(zone);
+  const [y1, m1, d1] = state.from.split('-').map(Number);
+  const [y2, m2, d2] = state.to.split('-').map(Number);
+  const start = localToUtc(tz, Date.UTC(y1, m1 - 1, d1));
+  const end = localToUtc(tz, Date.UTC(y2, m2 - 1, d2 + 1));
+  return { start, end, tz };
+}
+
+export function levelUnit() {
+  return state.unit === 'TWh' ? 'TWh' : 'GWh';
+}
+
+export function resampleFor(frame, ids, zone = state.zone) {
+  const tz = displayTz(zone);
+  const R = resample(frame, ids ?? [...frame.cols.keys()], { res: state.res, tz, unit: state.unit, levelUnit: levelUnit() });
+  R.res = state.res;
+  R.xMin = R.t[0];
+  R.xMax = frame.end + tzOffset(tz, frame.end - 1);
+  R.tz = tz;
+  return R;
+}
+
+export function message(kind, html, details) {
+  const box = el(`<div class="msg ${kind}"><div>${html}${details?.length ? `<details><summary>${details.length} detail(s)</summary>${details.map(d => esc(d)).join('<br>')}</details>` : ''}</div><button class="x" title="Dismiss">✕</button></div>`);
+  box.querySelector('.x').onclick = () => box.remove();
+  $('messages').appendChild(box);
+  return box;
+}
+export function clearMessages() { $('messages').innerHTML = ''; }
+
+export function sourceBadge() {
+  const b = $('sourceBadge');
+  const s = app.settings;
+  const live = s.relayUrl && s.token && s.mode !== 'snapshot';
+  const snap = app.snapshot.summary();
+  const parts = [];
+  if (snap) parts.push(`Snapshot ${snap.areas.length} zones`);
+  parts.push(live ? 'Live relay ✓' : 'Live: not set up');
+  b.textContent = parts.join(' · ');
+  b.classList.toggle('live', !!live);
+}
+
+export function rebuildLoader() {
+  const old = app.loader;
+  app.loader = makeLoader(app.settings, app.snapshot);
+  if (old) app.loader.mem = old.mem; // keep in-memory chunks
+  sourceBadge();
+}
+
+// ---------------- URL hash ----------------
+function writeHash() {
+  const p = new URLSearchParams({
+    zone: state.zone, from: state.from, to: state.to, res: state.res, unit: state.unit, tz: state.tz, tab: state.tab,
+    panels: [...state.panels].join(','), o: Object.entries(state.opts).filter(([, v]) => v).map(([k]) => k).join(','),
+  });
+  history.replaceState(null, '', '#' + p);
+}
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get('zone') && AREA_BY_KEY[p.get('zone')]) state.zone = p.get('zone');
+  for (const k of ['from', 'to']) if (/^\d{4}-\d\d-\d\d$/.test(p.get(k) || '')) state[k] = p.get(k);
+  if (p.get('res')) state.res = p.get('res');
+  if (p.get('unit')) state.unit = p.get('unit');
+  if (p.get('tz')) state.tz = p.get('tz');
+  if (p.get('tab')) state.tab = p.get('tab');
+  if (p.has('panels')) state.panels = new Set(p.get('panels').split(',').filter(Boolean));
+  if (p.has('o')) {
+    const on = new Set(p.get('o').split(','));
+    for (const k of Object.keys(state.opts)) state.opts[k] = on.has(k);
+  }
+}
+
+// ---------------- sidebar ----------------
+function initSidebar() {
+  const zone = $('zone');
+  const groups = [...new Set(AREAS.map(a => a.group))];
+  zone.innerHTML = groups.map(g => `<optgroup label="${g}">${AREAS.filter(a => a.group === g).map(a => `<option value="${a.key}">${esc(a.label)} (${a.key.replace('_', '-')})</option>`).join('')}</optgroup>`).join('');
+  $('example').innerHTML += EXAMPLES.map((e, i) => `<option value="${i}">${esc(e.label)}</option>`).join('');
+
+  zone.onchange = () => { state.zone = zone.value; changed(true); };
+  $('from').onchange = () => { state.from = $('from').value; changed(true); };
+  $('to').onchange = () => { state.to = $('to').value; changed(true); };
+  $('preset').onchange = () => {
+    const v = $('preset').value; $('preset').value = '';
+    const t = iso(today); const y = today.getUTCFullYear(); const m = today.getUTCMonth();
+    const r = {
+      '7d': [addDays(t, -7), addDays(t, -1)], '30d': [addDays(t, -30), addDays(t, -1)],
+      thisMonth: [iso(new Date(Date.UTC(y, m, 1))), t], lastMonth: [iso(new Date(Date.UTC(y, m - 1, 1))), iso(new Date(Date.UTC(y, m, 0)))],
+      ytd: [`${y}-01-01`, addDays(t, -1)], lastYear: [`${y - 1}-01-01`, `${y - 1}-12-31`], '12m': [addDays(t, -365), addDays(t, -1)],
+    }[v];
+    if (!r) return;
+    [state.from, state.to] = r;
+    if (v === 'lastYear' || v === '12m' || v === 'ytd') { if (state.res === '15min' || state.res === 'hour') state.res = 'day'; }
+    changed(true);
+  };
+  $('example').onchange = () => {
+    const e = EXAMPLES[$('example').value]; $('example').value = '';
+    if (!e) return;
+    Object.assign(state, { zone: e.zone, from: e.from, to: e.to });
+    if (state.res !== '15min') state.res = 'hour';
+    changed(true);
+  };
+  document.querySelectorAll('[data-shift]').forEach(b => {
+    b.onclick = () => {
+      const len = Math.round((Date.parse(state.to) - Date.parse(state.from)) / DAY) + 1;
+      const k = Number(b.dataset.shift) * len;
+      state.from = addDays(state.from, k); state.to = addDays(state.to, k);
+      changed(true);
+    };
+  });
+  for (const [id, key] of [['res', 'res'], ['unit', 'unit']]) {
+    $(id).querySelectorAll('button').forEach(b => { b.onclick = () => { state[key] = b.dataset.v; changed(false); }; });
+  }
+  $('tz').onchange = () => { state.tz = $('tz').value; changed(true); };
+  $('loadBtn').onclick = () => loadExplorer(true);
+}
+
+function syncSidebar() {
+  $('zone').value = state.zone;
+  $('from').value = state.from;
+  $('to').value = state.to;
+  $('tz').value = state.tz;
+  for (const id of ['res', 'unit']) $(id).querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.v === state[id]));
+  const note = AREA_BY_KEY[state.zone]?.note;
+  $('zoneNote').textContent = note || '';
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + state.tab));
+  $('sidebar').style.opacity = state.tab === 'settings' ? 0.55 : 1;
+}
+
+let loadTimer = null;
+function changed(needsData) {
+  if (state.from > state.to) [state.from, state.to] = [state.to, state.from];
+  syncSidebar();
+  writeHash();
+  if (needsData) {
+    clearTimeout(loadTimer);
+    loadTimer = setTimeout(() => loadExplorer(false), 350);
+  } else {
+    renderCurrent();
+  }
+}
+
+// ---------------- explorer ----------------
+export function neededDatasets() {
+  const ds = new Set();
+  for (const p of PANELS) if (state.panels.has(p.id)) p.datasets(state.opts).forEach(d => ds.add(d));
+  if (state.tab === 'events' || state.tab === 'stats') ['gen', 'load', 'price', 'cap', 'flows'].forEach(d => ds.add(d));
+  return [...ds];
+}
+
+function initPanels() {
+  const box = $('panelChips');
+  box.innerHTML = PANELS.map(p => `<button class="chip" data-p="${p.id}">${p.title}</button>`).join('') +
+    '<button class="chip" id="resetZoom" title="Reset zoom">⟲ Reset zoom</button>';
+  box.querySelectorAll('[data-p]').forEach(b => {
+    b.onclick = () => {
+      const id = b.dataset.p;
+      if (state.panels.has(id)) state.panels.delete(id); else state.panels.add(id);
+      syncPanels(); writeHash(); loadExplorer(false);
+    };
+  });
+  $('resetZoom').onclick = () => app.charts.forEach(c => c.dispatchAction({ type: 'dataZoom', start: 0, end: 100 }));
+  for (const k of ['group', 'imports', 'sched', 'fcst']) {
+    const cb = $('opt' + k[0].toUpperCase() + k.slice(1));
+    cb.checked = state.opts[k];
+    cb.onchange = () => { state.opts[k] = cb.checked; writeHash(); loadExplorer(false); };
+  }
+}
+function syncPanels() {
+  document.querySelectorAll('#panelChips [data-p]').forEach(b => b.classList.toggle('on', state.panels.has(b.dataset.p)));
+}
+
+let loadSeq = 0;
+export async function loadExplorer(explicit) {
+  const seq = ++loadSeq;
+  const { start, end } = rangeUtc();
+  const dsIds = neededDatasets();
+  const days = (end - start) / DAY;
+  const live = !!app.loader.client;
+  if (!live && !app.snapshot.manifest) {
+    if (explicit) message('warn', 'No data source yet: set up the relay and your API token in <b>Setup</b>, or wait for the first GitHub Actions snapshot.');
+    renderCurrent();
+    return;
+  }
+  if (live && days > 400 && explicit !== 'confirmed') {
+    const reqs = estimateRequests(dsIds, start, end);
+    const b = message('warn', `This period is ${Math.round(days)} days: up to ~${reqs} API requests if nothing is cached. <button class="linkbtn">Load anyway</button>`);
+    b.querySelector('.linkbtn').onclick = () => { b.remove(); loadExplorer('confirmed'); };
+    return;
+  }
+  const btn = $('loadBtn');
+  btn.disabled = true; btn.textContent = 'Loading…';
+  $('progress').hidden = false;
+  $('progressBar').style.width = '0%';
+  const before = { ...app.loader.stats };
+  try {
+    const frame = await app.loader.load(state.zone, dsIds, start, end, (d, t) => {
+      if (seq === loadSeq) $('progressBar').style.width = `${t ? (100 * d) / t : 100}%`;
+    });
+    if (seq !== loadSeq) return;
+    app.frame = frame;
+    clearMessages();
+    const st = app.loader.stats;
+    const used = ['mem', 'cache', 'snapshot', 'live'].map(k => [k, st[k] - before[k]]).filter(([, n]) => n > 0);
+    $('loadInfo').textContent = `${dsIds.length} dataset(s), ${frame.cols.size} series. Chunks from ${used.map(([k, n]) => `${k === 'mem' ? 'memory' : k}: ${n}`).join(', ') || '–'}.`;
+    if (frame.errors?.length) message('error', `Some data could not be loaded (${frame.errors.length}).`, frame.errors);
+    if (frame.missing?.length) message('warn', `No data available offline for ${frame.missing.length} chunk(s) of this zone/period: they are not in the published snapshot. Set up live access in <b>Setup</b> to fetch them.`, frame.missing);
+    const borderWarn = frame.warnings.filter(w => !/no matching data/i.test(w));
+    if (borderWarn.length) message('info', `${borderWarn.length} border request(s) returned errors (usually a border without published data).`, borderWarn);
+    renderCurrent();
+  } catch (e) {
+    if (seq !== loadSeq) return;
+    message('error', esc(e.message) + (e.status === 401 ? ' Check the token in <b>Setup</b>.' : ''));
+  } finally {
+    if (seq === loadSeq) {
+      btn.disabled = false; btn.textContent = 'Load data';
+      setTimeout(() => { $('progress').hidden = true; }, 400);
+    }
+  }
+}
+
+function estimateRequests(dsIds, start, end) {
+  const months = Math.ceil((end - start) / (30 * DAY));
+  const nb = (AREA_BY_KEY[state.zone]?.neighbours.length ?? 0) * 2;
+  return dsIds.reduce((s, d) => s + (DATASETS[d].perBorder ? nb : d === 'load' ? 2 : 1) * (DATASETS[d].chunking === 'year' ? Math.ceil(months / 12) : months), 0);
+}
+
+export function renderCurrent() {
+  if (state.tab === 'explorer') renderExplorer();
+  else views.render(state.tab);
+}
+
+function renderExplorer() {
+  const host = $('charts');
+  app.charts.forEach(c => c.dispose());
+  app.charts = [];
+  host.innerHTML = '';
+  const frame = app.frame;
+  $('explorerEmpty').hidden = !!frame;
+  if (!frame) return;
+  if (frame.area !== state.zone) { $('explorerEmpty').hidden = false; return; }
+  const R = resampleFor(frame);
+  const opts = { ...state.opts };
+  const built = [];
+  for (const p of PANELS) {
+    if (!state.panels.has(p.id)) continue;
+    const b = buildPanel(p.id, R, frame, opts);
+    built.push({ p, b });
+  }
+  const lastIdx = built.map(x => !!x.b).lastIndexOf(true);
+  built.forEach(({ p, b }, i) => {
+    const box = el(`<div class="chartbox"><h4>${p.title}<span class="sub">${b ? esc(b.sub) : 'no data for this zone/period'}</span><span class="tools">${b ? '<button data-a="csv" title="Download this panel as CSV">CSV</button><button data-a="png" title="Save as image">PNG</button>' : ''}</span></h4>${b ? '<div class="chart"></div>' : ''}</div>`);
+    host.appendChild(box);
+    if (!b) return;
+    const chartEl = box.querySelector('.chart');
+    if (i === lastIdx) { chartEl.style.height = '290px'; b.option = buildPanel(p.id, R, frame, { ...opts, slider: true }).option; }
+    const chart = echarts.init(chartEl, null, { renderer: 'canvas' });
+    chart.group = 'explorer';
+    chart.setOption(b.option);
+    chart.dispatchAction({ type: 'takeGlobalCursor', key: 'dataZoomSelect', dataZoomSelectActive: true });
+    app.charts.push(chart);
+    box.querySelector('[data-a=csv]').onclick = () => panelCsv(p.title, R, b.ids);
+    box.querySelector('[data-a=png]').onclick = () => {
+      const a = document.createElement('a');
+      a.href = chart.getDataURL({ pixelRatio: 2, backgroundColor: '#fff' });
+      a.download = `${state.zone}_${p.id}_${state.from}_${state.to}.png`;
+      a.click();
+    };
+  });
+  echarts.connect('explorer');
+}
+
+function panelCsv(title, R, ids) {
+  const cols = ids.filter(id => R.cols[id]);
+  const head = ['time_local', 'time_utc', ...cols.map(id => `${R.cols[id].label} [${R.cols[id].unit}]`)];
+  const lines = [head.map(csvCell).join(',')];
+  for (let i = 0; i < R.t.length; i++) {
+    lines.push([fmtLocal(R.t[i], R.res === 'month' || R.res === 'year' ? R.res : 'hour'), new Date(R.tUtc[i]).toISOString(), ...cols.map(id => {
+      const v = R.cols[id].values[i]; return Number.isNaN(v) ? '' : +v.toFixed(3);
+    })].map(csvCell).join(','));
+  }
+  download(`${state.zone}_${title.replace(/\W+/g, '_')}_${state.from}_${state.to}.csv`, lines.join('\n'), 'text/csv');
+}
+export function csvCell(v) {
+  const s = String(v ?? '');
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+// ---------------- tabs & boot ----------------
+function initTabs() {
+  document.querySelectorAll('#tabs button').forEach(b => {
+    b.onclick = () => {
+      state.tab = b.dataset.tab;
+      syncSidebar(); writeHash();
+      const needMore = app.frame && neededDatasets().some(d => !app.frame.loaded?.includes(d));
+      if (needMore && state.tab !== 'settings' && state.tab !== 'download') loadExplorer(false); else renderCurrent();
+    };
+  });
+}
+
+window.addEventListener('resize', () => { app.charts.forEach(c => c.resize()); views.resize(); });
+
+async function boot() {
+  readHash();
+  initSidebar();
+  initPanels();
+  initTabs();
+  syncSidebar();
+  syncPanels();
+  await app.snapshot.init();
+  rebuildLoader();
+  views.init();
+  writeHash();
+  if (app.loader.client || app.snapshot.manifest) loadExplorer(false);
+  else {
+    renderCurrent();
+    message('info', 'Welcome! To fetch data, open <b>Setup</b>: add your Cloudflare relay URL and ENTSO-E token. Zones in the daily snapshot work without a token once the first GitHub Actions run has finished.');
+  }
+}
+boot();

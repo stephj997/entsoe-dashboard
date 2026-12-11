@@ -1,0 +1,279 @@
+// ECharts option builders for the Explorer panels (all share one time axis).
+import { PSR, GROUPS, PALETTE, OTHER_COLOR, psrOrder } from '../core/psr.js';
+import { AREA_BY_KEY } from '../core/areas.js';
+import { fmtNum } from './format.js';
+import { fmtLocal } from '../core/time.js';
+
+export const INK = { primary: '#191919', secondary: '#5f6670', grid: '#eef0f3', axis: '#c9ccd2' };
+const COARSE = new Set(['day', 'week', 'month', 'year']);
+
+// ---------- panel catalogue ----------
+export const PANELS = [
+  { id: 'gen', title: 'Generation mix', datasets: o => ['gen', 'load', ...(o.imports ? [o.sched ? 'sched' : 'flows'] : [])], on: true },
+  { id: 'price', title: 'Day-ahead price', datasets: () => ['price'], on: true },
+  { id: 'load', title: 'Load and residual load', datasets: () => ['load', 'gen'], on: true },
+  { id: 'border', title: 'Cross-border net imports', datasets: o => [o.sched ? 'sched' : 'flows'], on: true },
+  { id: 'vres', title: 'Wind and solar', datasets: o => ['gen', ...(o.fcst ? ['wsf'] : [])], on: true },
+  { id: 'cf', title: 'Capacity factors', datasets: () => ['gen', 'cap'], on: false },
+  { id: 'netpos', title: 'Net position (day-ahead)', datasets: () => ['netpos'], on: false },
+  { id: 'err', title: 'Forecast errors', datasets: () => ['load', 'gen', 'wsf'], on: false },
+  { id: 'hydro', title: 'Hydro reservoir filling', datasets: () => ['hydro'], on: false },
+  { id: 'imb', title: 'Imbalance prices', datasets: () => ['imb'], on: false },
+  { id: 'imbvol', title: 'Imbalance volume', datasets: () => ['imbvol'], on: false },
+];
+
+// ---------- helpers ----------
+function pairs(R, values, { step = true } = {}) {
+  const out = new Array(R.t.length);
+  for (let i = 0; i < R.t.length; i++) {
+    const v = values[i];
+    out[i] = [R.t[i], Number.isNaN(v) ? null : v];
+  }
+  if (step && R.t.length) out.push([R.xMax, out[out.length - 1][1]]);
+  return out;
+}
+
+function lineSeries(R, name, values, color, extra = {}) {
+  const coarse = COARSE.has(R.res);
+  const { lineStyle, ...rest } = extra;
+  return {
+    name, type: 'line', data: pairs(R, values, { step: !coarse }), step: coarse ? false : 'end', showSymbol: false,
+    symbolSize: 8, itemStyle: { color }, connectNulls: false, emphasis: { disabled: true },
+    ...rest, lineStyle: { width: 2, color, ...(lineStyle || {}) },
+  };
+}
+
+function stackSeries(R, name, values, color, stack) {
+  const coarse = COARSE.has(R.res);
+  if (coarse) {
+    return { name, type: 'bar', stack, data: pairs(R, values, { step: false }), itemStyle: { color, borderColor: '#fff', borderWidth: 0.5 }, barCategoryGap: '8%', stackStrategy: 'samesign', emphasis: { disabled: true } };
+  }
+  return {
+    name, type: 'line', stack, stackStrategy: 'samesign', step: 'end', showSymbol: false, data: pairs(R, values),
+    lineStyle: { width: 0 }, areaStyle: { color, opacity: 0.92 }, itemStyle: { color }, emphasis: { disabled: true },
+  };
+}
+
+function tooltipFormatter(R, unitOf) {
+  return params => {
+    if (!params.length) return '';
+    const t = params[0].value[0];
+    const rows = params.slice().reverse()
+      .filter(p => p.value[1] !== null && p.value[1] !== undefined && p.seriesName)
+      .map(p => {
+        const u = unitOf(p.seriesName);
+        return `<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${p.color};margin-right:6px"></span>${p.seriesName}</td><td style="text-align:right;padding:0 0 0 14px;font-variant-numeric:tabular-nums">${fmtNum(p.value[1])} <span style="color:${INK.secondary}">${u}</span></td></tr>`;
+      });
+    return `<div style="font-weight:600;margin-bottom:4px">${fmtLocal(t, R.res)}</div><table style="font-size:12px;border-collapse:collapse">${rows.join('')}</table>`;
+  };
+}
+
+export function baseOption(R, { unit, slider = false, legend = true, tooltipUnits, right = 214 }) {
+  return {
+    animation: false,
+    useUTC: true,
+    textStyle: { fontFamily: 'Inter, system-ui, sans-serif' },
+    grid: { left: 70, right, top: 18, bottom: slider ? 62 : 24, containLabel: false },
+    legend: legend ? {
+      type: 'scroll', orient: 'vertical', right: 4, top: 6, bottom: 6, itemWidth: 12, itemHeight: 10, itemGap: 6,
+      textStyle: { fontSize: 11, color: INK.primary, width: 168, overflow: 'truncate' }, pageIconSize: 9, icon: 'roundRect', tooltip: { show: true },
+    } : { show: false },
+    tooltip: {
+      trigger: 'axis', confine: true, axisPointer: { type: 'line', lineStyle: { color: '#8a8f98', width: 1 } },
+      backgroundColor: 'rgba(255,255,255,0.97)', borderColor: '#d8dbe0', textStyle: { color: INK.primary, fontSize: 12 },
+      extraCssText: 'box-shadow:0 2px 10px rgba(0,0,0,.08);line-height:1.25',
+      position: (point, params, dom, rect, size) => {
+        const w = size.contentSize[0];
+        const x = point[0] > size.viewSize[0] / 2 ? point[0] - w - 18 : point[0] + 18;
+        return [Math.max(0, x), 4];
+      },
+      formatter: tooltipFormatter(R, tooltipUnits || (() => unit)),
+    },
+    toolbox: { show: true, right: -60, top: -60, itemSize: 1, feature: { dataZoom: { yAxisIndex: 'none' } } },
+    xAxis: {
+      type: 'time', min: R.xMin, max: R.xMax,
+      axisLabel: { color: INK.secondary, hideOverlap: true, fontSize: 11 },
+      axisLine: { lineStyle: { color: INK.axis } }, axisTick: { lineStyle: { color: INK.axis } }, splitLine: { show: false },
+    },
+    yAxis: {
+      type: 'value', name: unit, nameLocation: 'end', nameGap: 6, nameTextStyle: { color: INK.secondary, fontSize: 11, align: 'right' },
+      axisLabel: { color: INK.secondary, fontSize: 11, formatter: v => fmtNum(v, Math.abs(v) >= 100 || v === 0 ? 0 : undefined) },
+      splitLine: { lineStyle: { color: INK.grid } }, scale: false,
+    },
+    dataZoom: [
+      { type: 'inside', filterMode: 'none', zoomOnMouseWheel: 'ctrl', moveOnMouseWheel: false, moveOnMouseMove: false },
+      ...(slider ? [{ type: 'slider', filterMode: 'none', height: 22, bottom: 8, borderColor: INK.axis, textStyle: { color: INK.secondary, fontSize: 10 }, labelFormatter: v => fmtLocal(v, R.res === '15min' ? 'hour' : R.res) }] : []),
+    ],
+    series: [],
+  };
+}
+
+const zeroLine = () => ({ silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: '#9aa0a6', width: 1, type: 'solid' }, data: [{ yAxis: 0 }] });
+
+function unitOfCols(R, ids) {
+  for (const id of ids) if (R.cols[id]) return R.cols[id].unit;
+  return '';
+}
+
+// ---------- panel builders: return {option, ids} or null when no data ----------
+export function buildPanel(panelId, R, frame, opts) {
+  const c = id => R.cols[id];
+  const v = id => R.cols[id]?.values;
+  const area = frame.area;
+
+  switch (panelId) {
+    case 'gen': {
+      const genIds = Object.keys(R.cols).filter(id => /^gen:B\d\d(:cons)?$/.test(id));
+      if (!genIds.length) return null;
+      const unit = unitOfCols(R, genIds);
+      const opt = baseOption(R, { unit, slider: opts.slider });
+      const series = [];
+      if (opts.group) {
+        const groups = new Map();
+        for (const id of genIds) {
+          const psr = id.slice(4, 7);
+          const g = id.endsWith(':cons') ? 'Storage' : (PSR[psr]?.group ?? 'Other');
+          const key = id.endsWith(':cons') ? `${g} (consumption)` : g;
+          const arr = groups.get(key) ?? { g, vals: new Float64Array(R.t.length).fill(NaN) };
+          const src = v(id);
+          for (let i = 0; i < src.length; i++) if (!Number.isNaN(src[i])) arr.vals[i] = (Number.isNaN(arr.vals[i]) ? 0 : arr.vals[i]) + src[i];
+          groups.set(key, arr);
+        }
+        [...groups.entries()].sort((a, b) => GROUPS[a[1].g].order - GROUPS[b[1].g].order)
+          .forEach(([name, { g, vals }]) => series.push(stackSeries(R, name, vals, GROUPS[g].color, 'gen')));
+      } else {
+        genIds.sort((a, b) => psrOrder(a.slice(4, 7)) - psrOrder(b.slice(4, 7)))
+          .forEach(id => series.push(stackSeries(R, c(id).label, v(id), PSR[id.slice(4, 7)]?.color ?? '#888', 'gen')));
+      }
+      const netId = opts.sched ? 'netsched:total' : 'netflow:total';
+      if (opts.imports && c(netId)) {
+        const s = stackSeries(R, 'Net imports', v(netId), OTHER_COLOR, 'gen');
+        if (s.areaStyle) s.areaStyle = { color: OTHER_COLOR, opacity: 0.45 };
+        series.push(s);
+      }
+      if (c('load')) series.push(lineSeries(R, 'Load', v('load'), INK.primary, { z: 5, lineStyle: { width: 1.6 } }));
+      if (opts.fcst && c('load:fcst')) series.push(lineSeries(R, 'Load forecast', v('load:fcst'), INK.primary, { z: 5, lineStyle: { width: 1, type: 'dashed' } }));
+      opt.series = series;
+      return { option: opt, ids: [...genIds, netId, 'load', 'load:fcst'].filter(c), sub: `${unit} · stacked by production type` };
+    }
+
+    case 'price': {
+      if (!c('price')) return null;
+      const opt = baseOption(R, { unit: c('price').unit, slider: opts.slider, legend: false });
+      const p = v('price');
+      const s = lineSeries(R, c('price').label, p, '#b4471d', { markLine: zeroLine() });
+      const negVals = Float64Array.from(p, x => (x < 0 ? x : NaN));
+      const neg = lineSeries(R, 'Negative price', negVals, '#257de0', { areaStyle: { color: '#257de0', opacity: 0.35, origin: 0 }, lineStyle: { width: 0 }, tooltip: { show: false } });
+      opt.series = [neg, s];
+      opt.tooltip.formatter = ((f) => ps => f(ps.filter(x => x.seriesName !== 'Negative price')))(opt.tooltip.formatter);
+      opt.yAxis.scale = true;
+      return { option: opt, ids: ['price'], sub: `${c('price').unit} · negative prices in blue${AREA_BY_KEY[area]?.priceKey ? ' · ' + c('price').label : ''}` };
+    }
+
+    case 'load': {
+      if (!c('load')) return null;
+      const unit = c('load').unit;
+      const opt = baseOption(R, { unit, slider: opts.slider });
+      const s = [lineSeries(R, 'Load', v('load'), INK.primary)];
+      if (opts.fcst && c('load:fcst')) s.push(lineSeries(R, 'Load forecast', v('load:fcst'), '#6a4ce2', { lineStyle: { type: 'dashed', width: 1.5 } }));
+      if (c('residual')) s.push(lineSeries(R, 'Residual load', v('residual'), '#f47230', { areaStyle: { color: '#f47230', opacity: 0.12 } }));
+      if (c('gen:vres')) s.push(lineSeries(R, 'Wind + solar', v('gen:vres'), '#00b894', { lineStyle: { width: 1.5 } }));
+      opt.series = s;
+      return { option: opt, ids: ['load', 'load:fcst', 'residual', 'gen:vres'].filter(c), sub: `${unit} · residual = load − wind − solar` };
+    }
+
+    case 'vres': {
+      const ids = ['gen:wind', 'gen:solar'].filter(c);
+      if (!ids.length) return null;
+      const unit = unitOfCols(R, ids);
+      const opt = baseOption(R, { unit, slider: opts.slider });
+      const s = [];
+      if (c('gen:wind')) s.push(lineSeries(R, 'Wind', v('gen:wind'), '#16756b'));
+      if (opts.fcst && c('wsf:wind')) s.push(lineSeries(R, 'Wind forecast', v('wsf:wind'), '#16756b', { lineStyle: { type: 'dashed', width: 1.3 } }));
+      if (c('gen:solar')) s.push(lineSeries(R, 'Solar', v('gen:solar'), '#d99a00'));
+      if (opts.fcst && c('wsf:B16')) s.push(lineSeries(R, 'Solar forecast', v('wsf:B16'), '#d99a00', { lineStyle: { type: 'dashed', width: 1.3 } }));
+      opt.series = s;
+      return { option: opt, ids: ['gen:wind', 'wsf:wind', 'gen:solar', 'wsf:B16'].filter(c), sub: `${unit} · actual (solid) vs day-ahead forecast (dashed)` };
+    }
+
+    case 'cf': {
+      const ids = ['cf:wind', 'cf:solar', 'cf:vres'].filter(c);
+      if (!ids.length) return null;
+      const opt = baseOption(R, { unit: '%', slider: opts.slider });
+      const colors = { 'cf:wind': '#16756b', 'cf:solar': '#d99a00', 'cf:vres': '#257de0' };
+      opt.series = ids.map(id => lineSeries(R, c(id).label.replace(' capacity factor', ''), v(id), colors[id], id === 'cf:vres' ? {
+        markLine: { silent: true, symbol: 'none', lineStyle: { color: '#8a8f98', type: 'dashed' }, label: { formatter: `${opts.dfThreshold ?? 10} %`, color: INK.secondary, fontSize: 10 }, data: [{ yAxis: opts.dfThreshold ?? 10 }] },
+      } : {}));
+      opt.yAxis.max = v => Math.min(100, Math.ceil(v.max / 10) * 10);
+      return { option: opt, ids, sub: '% of installed capacity · dashed line = dunkelflaute threshold' };
+    }
+
+    case 'border': {
+      const pre = opts.sched ? 'netsched:' : 'netflow:';
+      const borderIds = Object.keys(R.cols).filter(id => id.startsWith(pre) && id !== pre + 'total');
+      if (!borderIds.length) return null;
+      const unit = unitOfCols(R, borderIds);
+      const opt = baseOption(R, { unit, slider: opts.slider });
+      // biggest 7 borders by volume individually, the rest folded into "Other"
+      const vol = id => R.cols[id].values.reduce((s, x) => s + (Number.isNaN(x) ? 0 : Math.abs(x)), 0);
+      const ranked = [...borderIds].sort((a, b) => vol(b) - vol(a));
+      const shown = ranked.length > 8 ? ranked.slice(0, 7) : ranked;
+      const rest = ranked.filter(id => !shown.includes(id));
+      const order = AREA_BY_KEY[area]?.neighbours ?? [];
+      shown.sort((a, b) => order.indexOf(a.slice(pre.length)) - order.indexOf(b.slice(pre.length)));
+      const s = shown.map((id, k) => stackSeries(R, c(id).label, v(id), PALETTE[k], 'b'));
+      if (rest.length) {
+        const vals = new Float64Array(R.t.length);
+        for (const id of rest) R.cols[id].values.forEach((x, i) => { if (!Number.isNaN(x)) vals[i] += x; });
+        s.push(stackSeries(R, `Other (${rest.map(id => id.slice(pre.length).replace('_', '-')).join(', ')})`, vals, OTHER_COLOR, 'b'));
+      }
+      if (c(pre + 'total')) s.push(lineSeries(R, 'Net import (total)', v(pre + 'total'), INK.primary, { z: 5, lineStyle: { width: 1.4 }, markLine: zeroLine() }));
+      opt.series = s;
+      return { option: opt, ids: [...borderIds, pre + 'total'], sub: `${unit} · + import into ${area.replace('_', '-')}, − export · ${opts.sched ? 'scheduled commercial exchanges' : 'physical flows'}` };
+    }
+
+    case 'netpos': {
+      if (!c('netpos')) return null;
+      const opt = baseOption(R, { unit: c('netpos').unit, slider: opts.slider, legend: false });
+      opt.series = [lineSeries(R, 'Net position', v('netpos'), '#6a4ce2', { markLine: zeroLine(), areaStyle: { color: '#6a4ce2', opacity: 0.1 } })];
+      return { option: opt, ids: ['netpos'], sub: `${c('netpos').unit} · + net export, − net import (day-ahead coupling)` };
+    }
+
+    case 'err': {
+      const ids = ['err:load', 'err:wind', 'err:solar'].filter(c);
+      if (!ids.length) return null;
+      const unit = unitOfCols(R, ids);
+      const opt = baseOption(R, { unit, slider: opts.slider });
+      const colors = { 'err:load': INK.primary, 'err:wind': '#16756b', 'err:solar': '#d99a00' };
+      opt.series = ids.map((id, k) => lineSeries(R, c(id).label, v(id), colors[id], k === 0 ? { markLine: zeroLine() } : {}));
+      return { option: opt, ids, sub: `${unit} · actual − day-ahead forecast` };
+    }
+
+    case 'hydro': {
+      if (!c('hydro')) return null;
+      const opt = baseOption(R, { unit: c('hydro').unit, slider: opts.slider, legend: false });
+      opt.series = [lineSeries(R, 'Reservoir filling', v('hydro'), '#1f5fa8', { areaStyle: { color: '#1f5fa8', opacity: 0.12 } })];
+      return { option: opt, ids: ['hydro'], sub: `${c('hydro').unit} stored energy · weekly` };
+    }
+
+    case 'imb': {
+      const ids = ['imb', 'imb:long', 'imb:short'].filter(c);
+      if (!ids.length) return null;
+      const unit = unitOfCols(R, ids);
+      const opt = baseOption(R, { unit, slider: opts.slider });
+      const colors = { imb: '#b4471d', 'imb:long': '#257de0', 'imb:short': '#ec4647' };
+      opt.series = ids.map((id, k) => lineSeries(R, c(id).label, v(id), colors[id], k === 0 ? { markLine: zeroLine() } : {}));
+      if (c('price')) opt.series.push(lineSeries(R, 'Day-ahead price', v('price'), '#8a8f98', { lineStyle: { width: 1.2, type: 'dashed' } }));
+      opt.yAxis.scale = true;
+      return { option: opt, ids: [...ids, 'price'].filter(c), sub: `${unit} · day-ahead price dashed for reference` };
+    }
+
+    case 'imbvol': {
+      if (!c('imbvol')) return null;
+      const opt = baseOption(R, { unit: c('imbvol').unit, slider: opts.slider, legend: false });
+      opt.series = [lineSeries(R, 'Imbalance volume', v('imbvol'), '#6a4ce2', { markLine: zeroLine(), areaStyle: { color: '#6a4ce2', opacity: 0.12 } })];
+      return { option: opt, ids: ['imbvol'], sub: `${c('imbvol').unit} · + system surplus, − deficit` };
+    }
+    default: return null;
+  }
+}

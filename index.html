@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ENTSO-E Power Explorer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M18 2 6 18h8l-2 12 12-16h-8z' fill='%23257de0'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">⚡</span> ENTSO-E Power Explorer</div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="explorer" class="active">Explorer</button>
+      <button data-tab="compare">Compare zones</button>
+      <button data-tab="heatmap">Heatmap</button>
+      <button data-tab="events">Events</button>
+      <button data-tab="stats">Statistics</button>
+      <button data-tab="download">Download</button>
+      <button data-tab="settings">Setup</button>
+    </nav>
+    <div class="source" id="sourceBadge" title="Where data comes from">…</div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <section>
+        <label for="zone">Bidding zone</label>
+        <select id="zone"></select>
+        <div class="hint" id="zoneNote"></div>
+      </section>
+
+      <section>
+        <label>Period</label>
+        <div class="row2">
+          <input type="date" id="from" aria-label="From date">
+          <input type="date" id="to" aria-label="To date (inclusive)">
+        </div>
+        <div class="row-buttons">
+          <button class="mini" data-shift="-1" title="Previous period">◀</button>
+          <select id="preset" aria-label="Quick period">
+            <option value="">Quick period…</option>
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+            <option value="thisMonth">This month</option>
+            <option value="lastMonth">Last month</option>
+            <option value="ytd">Year to date</option>
+            <option value="lastYear">Last full year</option>
+            <option value="12m">Last 12 months</option>
+          </select>
+          <button class="mini" data-shift="1" title="Next period">▶</button>
+        </div>
+        <select id="example" aria-label="Example episodes">
+          <option value="">Example episodes…</option>
+        </select>
+      </section>
+
+      <section>
+        <label for="res">Resolution</label>
+        <div class="seg" id="res">
+          <button data-v="15min">15 min</button><button data-v="hour">Hour</button><button data-v="day">Day</button><button data-v="week">Week</button><button data-v="month">Month</button>
+        </div>
+        <label for="unit">Units</label>
+        <div class="seg" id="unit">
+          <button data-v="MW">MW</button><button data-v="GW">GW</button><button data-v="MWh">MWh</button><button data-v="GWh">GWh</button><button data-v="TWh">TWh</button>
+        </div>
+        <div class="hint">MW/GW = average power; MWh/GWh/TWh = energy per interval.</div>
+        <label for="tz">Time shown in</label>
+        <select id="tz">
+          <option value="zone">Zone local time</option>
+          <option value="Europe/Brussels">CET/CEST (market time)</option>
+          <option value="UTC">UTC</option>
+        </select>
+      </section>
+
+      <section>
+        <button id="loadBtn" class="primary">Load data</button>
+        <div class="progress" id="progress" hidden><div class="bar" id="progressBar"></div></div>
+        <div class="hint" id="loadInfo"></div>
+      </section>
+    </aside>
+
+    <main id="main">
+      <div id="messages"></div>
+
+      <!-- EXPLORER -->
+      <section class="view active" id="view-explorer">
+        <div class="toolbar">
+          <div class="chips" id="panelChips"></div>
+          <div class="opts">
+            <label><input type="checkbox" id="optGroup"> Group fuels</label>
+            <label><input type="checkbox" id="optImports" checked> Imports in mix</label>
+            <label><input type="checkbox" id="optSched"> Borders: scheduled</label>
+            <label><input type="checkbox" id="optFcst" checked> Forecasts</label>
+          </div>
+        </div>
+        <div id="charts" class="charts"></div>
+        <div class="empty" id="explorerEmpty">Pick a zone and period, then <b>Load data</b>. Drag on a chart or use the mouse wheel to zoom; all panels share the same time axis.</div>
+      </section>
+
+      <!-- COMPARE -->
+      <section class="view" id="view-compare">
+        <div class="toolbar">
+          <div class="field"><label>Metric</label><select id="cmpMetric"></select></div>
+          <div class="field grow"><label>Zones (up to 8)</label><div class="zonepick" id="cmpZones"></div></div>
+          <div class="field"><label>Layout</label>
+            <select id="cmpLayout"><option value="overlay">Overlay</option><option value="multiples">One panel per zone</option></select></div>
+          <button id="cmpLoad" class="primary">Compare</button>
+        </div>
+        <div id="cmpCharts" class="charts"></div>
+        <div id="cmpTable"></div>
+      </section>
+
+      <!-- HEATMAP -->
+      <section class="view" id="view-heatmap">
+        <div class="toolbar">
+          <div class="field"><label>Metric</label><select id="hmMetric"></select></div>
+          <div class="hint">Hour of day × day, for the zone and period loaded in the Explorer.</div>
+        </div>
+        <div id="hmChart" class="chart tall"></div>
+      </section>
+
+      <!-- EVENTS -->
+      <section class="view" id="view-events">
+        <div class="cards single">
+          <div class="card">
+            <h3>Dunkelflaute finder</h3>
+            <p class="hint">Periods when the rolling mean capacity factor stays below a threshold. Load a long period (e.g. a whole winter) to scan it.</p>
+            <div class="formrow">
+              <label>Based on <select id="dfMetric"><option value="cf:vres">Wind + solar</option><option value="cf:wind">Wind only</option></select></label>
+              <label>Below <input type="number" id="dfThr" value="10" min="1" max="60" step="1"> %</label>
+              <label>Window <input type="number" id="dfWin" value="24" min="1" max="336"> h</label>
+              <label>Min. length <input type="number" id="dfMin" value="24" min="1" max="720"> h</label>
+              <button id="dfRun" class="primary small">Find</button>
+            </div>
+            <div id="dfOut"></div>
+          </div>
+          <div class="card">
+            <h3>Extremes</h3>
+            <div class="formrow">
+              <label>Metric <select id="exMetric">
+                <option value="price|high">Highest prices</option><option value="price|low">Lowest prices</option>
+                <option value="load|high">Highest load</option><option value="load|low">Lowest load</option>
+                <option value="residual|high">Highest residual load</option><option value="residual|low">Lowest residual load</option>
+                <option value="netflow:total|high">Highest net imports</option><option value="netflow:total|low">Highest net exports</option>
+                <option value="share:res|low">Lowest renewable share</option><option value="share:res|high">Highest renewable share</option>
+              </select></label>
+              <label>Top <input type="number" id="exN" value="15" min="1" max="100"></label>
+              <button id="exRun" class="primary small">Find</button>
+            </div>
+            <p class="hint">One hour per day at most, so a single episode doesn't fill the list.</p>
+            <div id="exOut"></div>
+          </div>
+          <div class="card">
+            <h3>Negative / low price runs</h3>
+            <div class="formrow">
+              <label>Price below <input type="number" id="nrThr" value="0" step="1"> €/MWh</label>
+              <label>Min. length <input type="number" id="nrMin" value="1" min="0.25" step="0.25"> h</label>
+              <button id="nrRun" class="primary small">Find</button>
+            </div>
+            <div id="nrOut"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STATS -->
+      <section class="view" id="view-stats">
+        <div id="statsOut"><div class="empty">Load data in the Explorer first.</div></div>
+      </section>
+
+      <!-- DOWNLOAD -->
+      <section class="view" id="view-download">
+        <div class="cards">
+          <div class="card">
+            <h3>Download data</h3>
+            <p class="hint">Uses the period, resolution, units and time zone set on the left.</p>
+            <div class="field"><label>Zones</label><div class="zonepick" id="dlZones"></div></div>
+            <div class="field"><label>Datasets</label><div class="checks" id="dlDatasets"></div></div>
+            <div class="formrow">
+              <label><input type="checkbox" id="dlDerived" checked> Include derived series (residual load, net imports, capacity factors, shares)</label>
+            </div>
+            <div class="formrow">
+              <label>Format <select id="dlFormat">
+                <option value="xlsx">Excel (.xlsx), one sheet per zone</option>
+                <option value="csv-wide">CSV, wide (one column per series)</option>
+                <option value="csv-long">CSV, long (zone, series, time, value)</option>
+              </select></label>
+              <button id="dlRun" class="primary">Download</button>
+            </div>
+            <div id="dlOut" class="hint"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="view" id="view-settings">
+        <div class="cards">
+          <div class="card">
+            <h3>Live API access</h3>
+            <p class="hint">The ENTSO-E API blocks direct browser calls (no CORS), so live requests go through your own Cloudflare Worker relay. Your token is only sent to that relay, which forwards it to ENTSO-E.</p>
+            <div class="field"><label for="relayUrl">Relay URL</label><input id="relayUrl" placeholder="https://entsoe-relay.<your-subdomain>.workers.dev"></div>
+            <div class="field"><label for="token">ENTSO-E API token</label><input id="token" type="password" autocomplete="off" placeholder="paste your security token"></div>
+            <div class="formrow">
+              <label><input type="checkbox" id="remember"> Remember on this device (stored in this browser only)</label>
+            </div>
+            <div class="formrow">
+              <label>Data source <select id="mode">
+                <option value="auto">Automatic: cache → snapshot → live</option>
+                <option value="snapshot">Snapshot only (no API calls)</option>
+                <option value="live">Live only (bypass caches)</option>
+              </select></label>
+            </div>
+            <div class="formrow">
+              <button id="saveSettings" class="primary">Save</button>
+              <button id="testConn" class="btn">Test connection</button>
+              <button id="clearCache" class="btn">Clear browser cache</button>
+            </div>
+            <div id="settingsOut" class="hint"></div>
+          </div>
+          <div class="card">
+            <h3>Published snapshot</h3>
+            <div id="snapInfo" class="hint">Checking…</div>
+          </div>
+          <div class="card prose">
+            <h3>One-time setup</h3>
+            <ol>
+              <li><b>Relay (Cloudflare Worker, free).</b> In the Cloudflare dashboard: <i>Workers &amp; Pages → Create → Worker</i>, name it <code>entsoe-relay</code>, <i>Edit code</i>, paste <a href="https://github.com/stephj997/entsoe-dashboard/blob/main/worker/worker.js" target="_blank" rel="noopener">worker/worker.js</a>, <i>Deploy</i>. Under <i>Settings → Variables</i> add <code>ALLOWED_ORIGINS</code> = <code>https://stephj997.github.io</code>. Paste the worker URL above.</li>
+              <li><b>Daily snapshot (GitHub Actions).</b> In the repository: <i>Settings → Secrets and variables → Actions → New repository secret</i>, name <code>ENTSOE_API_KEY</code>, value = your token. The workflow then downloads the zones in <code>snapshot.config.json</code> every day.</li>
+            </ol>
+            <p class="hint">Data: ENTSO-E Transparency Platform (CC BY 4.0 for items on ENTSO-E's free re-use list). Generation per type is aggregated per bidding zone; values are average MW over each interval.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="js/app/main.js"></script>
+</body>
+</html>
