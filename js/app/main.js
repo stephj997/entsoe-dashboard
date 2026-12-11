@@ -361,10 +361,24 @@ function showPinned() {
   const x = app.charts[0].convertToPixel({ xAxisIndex: 0 }, pinnedAt + 1);
   for (const c of app.charts) c.dispatchAction({ type: 'showTip', x, y: c.getHeight() / 3 });
 }
+// The pinned hour is drawn as a fixed mark line on each chart (mouse movement can't hide it).
+const PIN_LINE = { symbol: 'none', silent: true, label: { show: false }, lineStyle: { color: '#3d4148', width: 1.2, type: 'dashed' } };
+function setPinLine(c, t) {
+  const s0 = c.getOption().series?.[0];
+  if (!s0) return;
+  const ml = s0.markLine;
+  if (!c.__origMarkLine) c.__origMarkLine = { data: ml?.data ?? null, base: ml ? { lineStyle: ml.lineStyle, label: ml.label, symbol: ml.symbol } : null };
+  const keep = (c.__origMarkLine.data || []).map(d => ({ ...d, lineStyle: { color: '#9aa0a6', width: 1, type: 'solid' } }));
+  const data = t === null ? (c.__origMarkLine.data || []) : [...keep, { xAxis: t + 1, lineStyle: PIN_LINE.lineStyle }];
+  c.setOption({ series: [{ markLine: { ...(c.__origMarkLine.base || PIN_LINE), silent: true, symbol: 'none', data } }] });
+}
 function pin(t, R) {
   pinnedAt = t;
   setPinned(true);
-  for (const c of app.charts) c.setOption({ tooltip: { triggerOn: 'none', alwaysShowContent: true }, axisPointer: { triggerOn: 'none' } });
+  for (const c of app.charts) {
+    c.setOption({ tooltip: { triggerOn: 'none', alwaysShowContent: true }, axisPointer: { triggerOn: 'none' } });
+    setPinLine(c, t);
+  }
   showPinned();
   showPinNote(fmtLocal(t, R.res));
 }
@@ -372,6 +386,7 @@ function unpin() {
   pinnedAt = null;
   setPinned(false);
   for (const c of app.charts) {
+    setPinLine(c, null);
     c.setOption({ tooltip: { triggerOn: 'mousemove|click', alwaysShowContent: false }, axisPointer: { triggerOn: 'mousemove|click' } });
     c.dispatchAction({ type: 'hideTip' });
   }
