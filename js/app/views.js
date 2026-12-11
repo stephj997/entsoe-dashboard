@@ -454,13 +454,17 @@ function initSettings() {
     try {
       const h = await fetch(s2.relayUrl + '/health');
       if (!h.ok) throw new Error(`Relay answered HTTP ${h.status}`);
-      const c = new EntsoeClient(relayTransport(s2.relayUrl, s2.token), { retries: 0 });
+      const c = new EntsoeClient(relayTransport(s2.relayUrl, s2.token), { retries: 2 });
       const end = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) - DAY;
       const docs = await c.query({ documentType: 'A65', processType: 'A16', outBiddingZone_Domain: AREA_BY_KEY.FR.code, periodStart: toPeriodString(end - DAY), periodEnd: toPeriodString(end) });
       const pts = docs.reduce((n, d) => n + d.timeSeries.reduce((m, ts) => m + ts.periods.reduce((k, p) => k + p.points.length, 0), 0), 0);
       $('settingsOut').textContent = `✓ Relay and token work (test: French load, ${pts} data points). Remember to Save.`;
     } catch (e) {
-      $('settingsOut').textContent = '✗ ' + e.message + (/Failed to fetch/i.test(e.message) ? ' (relay unreachable or this site is not in ALLOWED_ORIGINS)' : '');
+      let hint = '';
+      if (/Failed to fetch|Load failed|NetworkError|Network error/i.test(e.message)) hint = ' The relay could not be reached from this page: check the relay URL, or whether the Worker is running the relay code (/health should answer {"ok":true}).';
+      else if (e.status >= 500 || e.retryable) hint = ' Your relay reached ENTSO-E, but ENTSO-E\'s servers are slow or overloaded right now (not a problem with your setup). Try again later; the dashboard retries automatically and falls back to saved data meanwhile.';
+      else if (e.status === 401 || e.status === 403) hint = ' ENTSO-E rejected the token: check it on the Transparency Platform (My Account Settings).';
+      $('settingsOut').textContent = '✗ ' + e.message + hint;
     }
   };
   $('clearCache').onclick = async () => {
