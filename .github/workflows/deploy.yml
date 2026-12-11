@@ -14,6 +14,7 @@ on:
         default: true
 
 permissions:
+  actions: read
   contents: write
   pages: write
   id-token: write
@@ -81,5 +82,16 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+      - name: Wait until GitHub lists the uploaded site package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 30); do
+            n=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '[.artifacts[] | select(.name=="github-pages")] | length' || echo 0)
+            if [ "$n" -ge 1 ]; then echo "artifact visible after $((i*10-10)) s"; exit 0; fi
+            sleep 10
+          done
+          echo "::warning::artifact still not listed after 5 minutes; trying to deploy anyway"
+
       - id: deployment
         uses: actions/deploy-pages@v4
