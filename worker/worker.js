@@ -77,12 +77,19 @@ export default {
     }
 
     const upstreamUrl = `${UPSTREAM}?${params}&securityToken=${encodeURIComponent(token)}`;
+    // Answer within 45 s even when ENTSO-E is slow: browsers (Safari in particular) drop
+    // long requests with a bare "Load failed"; a 504 with CORS headers can be retried.
     let upstream;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 45_000);
     try {
-      upstream = await fetch(upstreamUrl, { headers: { Accept: 'application/xml, application/zip' } });
+      upstream = await fetch(upstreamUrl, { headers: { Accept: 'application/xml, application/zip' }, signal: ctrl.signal });
     } catch (e) {
-      return json({ error: 'Upstream unreachable: ' + e.message }, 502, cors);
+      clearTimeout(timer);
+      const timedOut = e.name === 'AbortError';
+      return json({ error: timedOut ? 'ENTSO-E did not answer within 45 seconds' : 'Upstream unreachable: ' + e.message }, timedOut ? 504 : 502, cors);
     }
+    clearTimeout(timer);
 
     const headers = new Headers(cors);
     headers.set('Content-Type', upstream.headers.get('Content-Type') || 'application/xml');

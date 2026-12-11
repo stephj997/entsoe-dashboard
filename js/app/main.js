@@ -260,8 +260,13 @@ export async function loadExplorer(explicit) {
     $('loadInfo').textContent = `${dsIds.length} dataset(s), ${frame.cols.size} series. Chunks from ${used.map(([k, n]) => `${k === 'mem' ? 'memory' : k}: ${n}`).join(', ') || '–'}.`;
     if (frame.errors?.length) message('error', `Some data could not be loaded (${frame.errors.length}).`, frame.errors);
     if (frame.missing?.length) message('warn', `${frame.missing.length} chunk(s) need your own API token: the public snapshot only holds cross-border flows and imbalance data (ENTSO-E free re-use list). Add your token in <b>Setup</b> to load prices, load and generation.`, frame.missing);
-    const borderWarn = frame.warnings.filter(w => !/no matching data/i.test(w));
-    if (borderWarn.length) message('info', `${borderWarn.length} border request(s) returned errors (usually a border without published data).`, borderWarn);
+    const warn = frame.warnings.filter(w => !/no matching data/i.test(w));
+    const stale = warn.filter(w => /live update failed/.test(w));
+    const slow = warn.filter(w => !stale.includes(w) && /timed out|did not answer|busy|No answer from the relay|HTTP 5\d\d/i.test(w));
+    const other = warn.filter(w => !stale.includes(w) && !slow.includes(w));
+    if (stale.length) message('info', `ENTSO-E didn't respond for ${stale.length} part(s) of this period, so older saved data is shown there.`, stale);
+    if (slow.length) message('warn', `${slow.length} request(s) got no answer from ENTSO-E (its servers are slow or overloaded right now). Those series are blank; try <b>Load data</b> again later.`, slow);
+    if (other.length) message('info', `${other.length} request(s) returned an error from ENTSO-E (often a border or item with no published data).`, other);
     renderCurrent();
   } catch (e) {
     if (seq !== loadSeq) return;

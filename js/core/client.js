@@ -84,7 +84,7 @@ export class EntsoeClient {
     try {
       res = await this.transport(params);
     } catch (e) {
-      throw new EntsoeError('Network error reaching the relay/API: ' + e.message, { retryable: true });
+      throw new EntsoeError('No answer from the relay (connection dropped or timed out): ' + e.message, { retryable: true });
     }
     this.requestCount++;
     const ctype = res.headers.get('content-type') || '';
@@ -101,7 +101,8 @@ export class EntsoeClient {
       throw new EntsoeError('Unauthorized: the API token was rejected (HTTP ' + res.status + ').', { status: res.status });
     }
     if (res.status === 429 || res.status >= 500) {
-      throw new EntsoeError(`ENTSO-E busy (HTTP ${res.status})`, { status: res.status, retryable: true });
+      const why = res.status === 504 ? 'ENTSO-E did not answer in time' : res.status === 429 ? 'too many requests' : 'ENTSO-E servers busy or timing out';
+      throw new EntsoeError(`${why} (HTTP ${res.status})`, { status: res.status, retryable: true });
     }
     if (!/xml/.test(ctype) && !text.trimStart().startsWith('<')) {
       throw new EntsoeError(`Unexpected response (HTTP ${res.status}): ${text.slice(0, 200)}`, { status: res.status });
