@@ -48,6 +48,15 @@ jobs:
           fi
           ls data | head
 
+      - name: Check secrets (prints yes/no only, never values)
+        run: |
+          echo "ENTSOE_API_KEY secret present:            ${{ secrets.ENTSOE_API_KEY != '' }}"
+          echo "SNAPSHOT_PASSPHRASE secret present:       ${{ secrets.SNAPSHOT_PASSPHRASE != '' }}"
+          echo "SNAPSHOT_PASSPHRASE saved as a Variable?: ${{ vars.SNAPSHOT_PASSPHRASE != '' }}"
+          if [ "${{ secrets.SNAPSHOT_PASSPHRASE == '' && vars.SNAPSHOT_PASSPHRASE != '' }}" = "true" ]; then
+            echo "::warning::SNAPSHOT_PASSPHRASE is saved as a repository Variable, not a Secret. Variables are not secret: delete it and add it under Settings > Secrets and variables > Actions > Secrets."
+          fi
+
       - name: Download new data from ENTSO-E
         if: github.event_name != 'workflow_dispatch' || inputs.fetch
         env:
