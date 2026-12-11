@@ -313,7 +313,8 @@ function renderExplorer() {
     host.appendChild(box);
     if (!b) return;
     const chartEl = box.querySelector('.chart');
-    if (i === lastIdx) { chartEl.style.height = '290px'; b.option = buildPanel(p.id, R, frame, { ...opts, slider: true }).option; }
+    if (p.id === 'gen') chartEl.style.height = '330px';
+    if (i === lastIdx) { chartEl.style.height = p.id === 'gen' ? '370px' : '290px'; b.option = buildPanel(p.id, R, frame, { ...opts, slider: true }).option; }
     const chart = echarts.init(chartEl, null, { renderer: 'canvas' });
     chart.group = 'explorer';
     chart.setOption(b.option);

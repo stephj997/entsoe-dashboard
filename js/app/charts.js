@@ -54,17 +54,40 @@ function stackSeries(R, name, values, color, stack) {
   };
 }
 
+// Which chart the mouse is over: only that chart shows its values box.
+let hoveredChart = null;
+if (typeof document !== 'undefined') {
+  document.addEventListener('mousemove', e => { hoveredChart = e.target.closest?.('.chart') ?? null; }, { passive: true });
+}
+
 function tooltipFormatter(R, unitOf) {
   return params => {
     if (!params.length) return '';
     const t = params[0].value[0];
-    const rows = params.slice().reverse()
-      .filter(p => p.value[1] !== null && p.value[1] !== undefined && p.seriesName)
+    const vals = params.filter(p => p.value[1] !== null && p.value[1] !== undefined && p.seriesName);
+    const maxAbs = Math.max(0, ...vals.map(p => Math.abs(p.value[1])));
+    const rows = vals.slice().reverse()
+      .filter(p => vals.length <= 6 || Math.abs(p.value[1]) >= maxAbs * 0.002) // hide zero rows in long lists
       .map(p => {
         const u = unitOf(p.seriesName);
-        return `<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${p.color};margin-right:6px"></span>${p.seriesName}</td><td style="text-align:right;padding:0 0 0 14px;font-variant-numeric:tabular-nums">${fmtNum(p.value[1])} <span style="color:${INK.secondary}">${u}</span></td></tr>`;
+        return `<tr><td style="padding:0;white-space:nowrap"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${p.color};margin-right:5px"></span>${p.seriesName}</td><td style="text-align:right;padding:0 0 0 10px;white-space:nowrap;font-variant-numeric:tabular-nums">${fmtNum(p.value[1])} <span style="color:${INK.secondary}">${u}</span></td></tr>`;
       });
-    return `<div style="font-weight:600;margin-bottom:4px">${fmtLocal(t, R.res)}</div><table style="font-size:12px;border-collapse:collapse">${rows.join('')}</table>`;
+    return `<div style="font-weight:600;margin-bottom:2px">${fmtLocal(t, R.res)}</div><table style="font-size:11px;line-height:1.3;border-collapse:collapse">${rows.join('')}</table>`;
+  };
+}
+
+// Place the box over the chart's own legend column (right), or at the plot's left edge when the
+// mouse is on the right; keep it inside this chart; show it only on the hovered chart.
+function tooltipPosition(gridLeft) {
+  return (point, params, dom, rect, size) => {
+    const active = dom.closest('.chart') === hoveredChart;
+    dom.style.visibility = active ? 'visible' : 'hidden';
+    const [w, h] = size.contentSize;
+    const [vw, vh] = size.viewSize;
+    let x = vw - w - 2;
+    if (point[0] > x - 24) x = gridLeft + 2;
+    const y = Math.max(0, Math.min(4, vh - h));
+    return [Math.max(0, x), y];
   };
 }
 
@@ -80,13 +103,9 @@ export function baseOption(R, { unit, slider = false, legend = true, tooltipUnit
     } : { show: false },
     tooltip: {
       trigger: 'axis', confine: true, axisPointer: { type: 'line', lineStyle: { color: '#8a8f98', width: 1 } },
-      backgroundColor: 'rgba(255,255,255,0.97)', borderColor: '#d8dbe0', textStyle: { color: INK.primary, fontSize: 12 },
-      extraCssText: 'box-shadow:0 2px 10px rgba(0,0,0,.08);line-height:1.25',
-      position: (point, params, dom, rect, size) => {
-        const w = size.contentSize[0];
-        const x = point[0] > size.viewSize[0] / 2 ? point[0] - w - 18 : point[0] + 18;
-        return [Math.max(0, x), 4];
-      },
+      backgroundColor: 'rgba(255,255,255,0.97)', borderColor: '#d8dbe0', textStyle: { color: INK.primary, fontSize: 11 },
+      padding: [5, 8], extraCssText: 'box-shadow:0 2px 10px rgba(0,0,0,.08);',
+      position: tooltipPosition(70),
       formatter: tooltipFormatter(R, tooltipUnits || (() => unit)),
     },
     toolbox: { show: true, right: -60, top: -60, itemSize: 1, feature: { dataZoom: { yAxisIndex: 'none' } } },
