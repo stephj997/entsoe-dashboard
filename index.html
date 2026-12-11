@@ -198,7 +198,7 @@
         <div class="cards">
           <div class="card">
             <h3>Live API access</h3>
-            <p class="hint">The ENTSO-E API blocks direct browser calls (no CORS), so live requests go through your own Cloudflare Worker relay. Your token is only sent to that relay, which forwards it to ENTSO-E.</p>
+            <p class="hint">The ENTSO-E API blocks direct browser calls (no CORS), so live requests go through your own Cloudflare Worker relay (already filled in below). Paste your ENTSO-E token, click <b>Test connection</b>, then <b>Save</b>. The token is only sent to the relay, which forwards it to ENTSO-E.</p>
             <div class="field"><label for="relayUrl">Relay URL</label><input id="relayUrl" placeholder="https://entsoe-relay.<your-subdomain>.workers.dev"></div>
             <div class="field"><label for="token">ENTSO-E API token</label><input id="token" type="password" autocomplete="off" placeholder="paste your security token"></div>
             <div class="formrow">

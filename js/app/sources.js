@@ -83,11 +83,14 @@ export class Snapshot {
 
 // ---------- settings ----------
 const LS = 'entsoe-explorer-settings';
+export const DEFAULT_RELAY = 'https://entsoe-relay.stefano-jiang97.workers.dev';
 export function loadSettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(LS) || '{}'); } catch { /* ignore */ }
   try { if (!s.token) s.token = sessionStorage.getItem(LS + '-token') || ''; } catch { /* ignore */ }
-  return { relayUrl: '', token: '', remember: false, mode: 'auto', ...s };
+  const out = { relayUrl: '', token: '', remember: false, mode: 'auto', ...s };
+  if (!out.relayUrl) out.relayUrl = DEFAULT_RELAY;
+  return out;
 }
 export function saveSettings(s) {
   const { token, ...rest } = s;
