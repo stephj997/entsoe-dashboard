@@ -2,7 +2,7 @@ import { AREAS, AREA_BY_KEY } from '../core/areas.js';
 import { DATASETS } from '../core/datasets.js';
 import { resample } from '../core/frame.js';
 import { localToUtc, tzOffset, DAY, fmtLocal } from '../core/time.js';
-import { PANELS, buildPanel } from './charts.js';
+import { PANELS, buildPanel, setPinned } from './charts.js';
 import { Snapshot, loadSettings, makeLoader } from './sources.js';
 import { esc, el, download } from './format.js';
 import * as views from './views.js';
@@ -329,6 +329,59 @@ function renderExplorer() {
     };
   });
   echarts.connect('explorer');
+  setupPinning(R);
+}
+
+// ---- click to pin the hour line in all panels; click again in any panel to release ----
+let pinnedAt = null;
+function setupPinning(R) {
+  pinnedAt = null;
+  setPinned(false);
+  showPinNote();
+  for (const chart of app.charts) {
+    const zr = chart.getZr();
+    let down = null;
+    zr.on('mousedown', e => { down = [e.offsetX, e.offsetY]; });
+    zr.on('click', e => {
+      if (down && Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) > 4) return; // a drag (zoom), not a click
+      if (!chart.containPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY])) return; // legend, title, slider…
+      if (pinnedAt !== null) { unpin(); return; }
+      const t = chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX);
+      let i = 0;
+      while (i + 1 < R.t.length && R.t[i + 1] <= t) i++;
+      pin(R.t[i], R);
+    });
+  }
+}
+function pin(t, R) {
+  pinnedAt = t;
+  setPinned(true);
+  for (const c of app.charts) c.setOption({ tooltip: { triggerOn: 'none', alwaysShowContent: true } });
+  // aligned panels share the same x pixel for a given time
+  const x = app.charts[0].convertToPixel({ xAxisIndex: 0 }, t + 1);
+  for (const c of app.charts) c.dispatchAction({ type: 'showTip', x, y: c.getHeight() / 3 });
+  showPinNote(fmtLocal(t, R.res));
+}
+function unpin() {
+  pinnedAt = null;
+  setPinned(false);
+  for (const c of app.charts) {
+    c.setOption({ tooltip: { triggerOn: 'mousemove|click', alwaysShowContent: false } });
+    c.dispatchAction({ type: 'hideTip' });
+  }
+  showPinNote();
+}
+function showPinNote(label) {
+  let n = document.getElementById('pinNote');
+  if (!n) {
+    n = document.createElement('div');
+    n.id = 'pinNote';
+    n.className = 'hint';
+    $('charts').before(n);
+  }
+  n.innerHTML = label
+    ? `📌 Pinned at <b>${esc(label)}</b>: values shown in every panel. Click any chart to follow the pointer again.`
+    : 'Hover to read values · click a chart to pin that hour in all panels · drag to zoom';
 }
 
 function panelCsv(title, R, ids) {

@@ -54,11 +54,14 @@ function stackSeries(R, name, values, color, stack) {
   };
 }
 
-// Which chart the mouse is over: only that chart shows its values box.
+// Which chart the mouse is over: while following the pointer, only that chart shows its box.
 let hoveredChart = null;
 if (typeof document !== 'undefined') {
   document.addEventListener('mousemove', e => { hoveredChart = e.target.closest?.('.chart') ?? null; }, { passive: true });
 }
+// When pinned (click), every panel shows its box at the pinned time.
+let pinned = false;
+export function setPinned(v) { pinned = v; }
 
 function tooltipFormatter(R, unitOf) {
   return params => {
@@ -72,22 +75,23 @@ function tooltipFormatter(R, unitOf) {
         const u = unitOf(p.seriesName);
         return `<tr><td style="padding:0;white-space:nowrap"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${p.color};margin-right:5px"></span>${p.seriesName}</td><td style="text-align:right;padding:0 0 0 10px;white-space:nowrap;font-variant-numeric:tabular-nums">${fmtNum(p.value[1])} <span style="color:${INK.secondary}">${u}</span></td></tr>`;
       });
-    return `<div style="font-weight:600;margin-bottom:2px">${fmtLocal(t, R.res)}</div><table style="font-size:11px;line-height:1.3;border-collapse:collapse">${rows.join('')}</table>`;
+    return `<div style="font-weight:600;margin-bottom:2px">${pinned ? '📌 ' : ''}${fmtLocal(t, R.res)}</div><table style="font-size:11px;line-height:1.3;border-collapse:collapse">${rows.join('')}</table>`;
   };
 }
 
-// Place the box over the chart's own legend column (right), or at the plot's left edge when the
-// mouse is on the right; keep it inside this chart; show it only on the hovered chart.
-function tooltipPosition(gridLeft) {
+// Box next to the pointer (right of it, or left near the right edge), always inside its own panel,
+// so boxes of different panels never overlap.
+function tooltipPosition() {
   return (point, params, dom, rect, size) => {
-    const active = dom.closest('.chart') === hoveredChart;
+    const active = pinned || dom.closest('.chart') === hoveredChart;
     dom.style.visibility = active ? 'visible' : 'hidden';
     const [w, h] = size.contentSize;
     const [vw, vh] = size.viewSize;
-    let x = vw - w - 2;
-    if (point[0] > x - 24) x = gridLeft + 2;
-    const y = Math.max(0, Math.min(4, vh - h));
-    return [Math.max(0, x), y];
+    let x = point[0] + 16;
+    if (x + w > vw - 2) x = point[0] - w - 16;
+    x = Math.max(0, Math.min(x, vw - w - 2));
+    const y = Math.max(0, Math.min(point[1] - h / 2, vh - h - 2));
+    return [x, y];
   };
 }
 
@@ -105,7 +109,7 @@ export function baseOption(R, { unit, slider = false, legend = true, tooltipUnit
       trigger: 'axis', confine: true, axisPointer: { type: 'line', lineStyle: { color: '#8a8f98', width: 1 } },
       backgroundColor: 'rgba(255,255,255,0.97)', borderColor: '#d8dbe0', textStyle: { color: INK.primary, fontSize: 11 },
       padding: [5, 8], extraCssText: 'box-shadow:0 2px 10px rgba(0,0,0,.08);',
-      position: tooltipPosition(70),
+      position: tooltipPosition(),
       formatter: tooltipFormatter(R, tooltipUnits || (() => unit)),
     },
     toolbox: { show: true, right: -60, top: -60, itemSize: 1, feature: { dataZoom: { yAxisIndex: 'none' } } },
