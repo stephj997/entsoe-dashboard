@@ -43,6 +43,13 @@ recent ones are refreshed.
 
 ### 1. Relay (Cloudflare Worker, free tier)
 
+**Automatic (recommended):** create a Cloudflare API token with the *Edit Cloudflare Workers* template,
+then add two repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The
+*Deploy Cloudflare relay* workflow deploys `worker/` (run it from the Actions tab; it also runs whenever
+`worker/` changes). The relay URL appears in the workflow log.
+
+**By hand:**
+
 Dashboard route: Cloudflare → *Workers & Pages* → *Create* → *Worker* → name `entsoe-relay` → *Deploy* →
 *Edit code* → paste `worker/worker.js` → *Deploy*. Then *Settings → Variables and secrets* → add
 `ALLOWED_ORIGINS` = `https://stephj997.github.io`.

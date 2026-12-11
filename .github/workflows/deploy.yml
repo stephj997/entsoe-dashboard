@@ -3,6 +3,7 @@ name: Snapshot data & deploy site
 on:
   push:
     branches: [main]
+    paths-ignore: ['worker/**', '.github/workflows/deploy-worker.yml']
   schedule:
     - cron: '17 5 * * *'   # daily 05:17 UTC
   workflow_dispatch:
