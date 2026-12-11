@@ -58,7 +58,8 @@ jobs:
           fi
 
       - name: Download new data from ENTSO-E
-        if: github.event_name != 'workflow_dispatch' || inputs.fetch
+        # code pushes only republish the site (fast); data is downloaded by the daily run or a manual run
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.fetch)
         env:
           ENTSOE_API_KEY: ${{ secrets.ENTSOE_API_KEY }}
           SNAPSHOT_PASSPHRASE: ${{ secrets.SNAPSHOT_PASSPHRASE }}
