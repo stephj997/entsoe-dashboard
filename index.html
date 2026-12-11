@@ -79,6 +79,10 @@
         <div class="progress" id="progress" hidden><div class="bar" id="progressBar"></div></div>
         <div class="hint" id="loadInfo"></div>
       </section>
+
+      <section class="credit">
+        <div class="hint">Source: <a href="https://transparency.entsoe.eu" target="_blank" rel="noopener">ENTSO-E Transparency Platform</a>. Values aggregated and derived by this dashboard. The published snapshot holds only items on ENTSO-E's free re-use list (CC BY 4.0): cross-border physical flows and imbalance data. Everything else loads live with your own API token.</div>
+      </section>
     </aside>
 
     <main id="main">
@@ -189,6 +193,7 @@
               <button id="dlRun" class="primary">Download</button>
             </div>
             <div id="dlOut" class="hint"></div>
+            <p class="hint">Re-use: flows and balancing data are CC BY 4.0 (credit "ENTSO-E Transparency Platform"). Day-ahead prices, actual load, generation and capacity are not on ENTSO-E's free re-use list: use them for your own analysis and ask the data owner before publishing them.</p>
           </div>
         </div>
       </section>
@@ -226,9 +231,9 @@
             <h3>One-time setup</h3>
             <ol>
               <li><b>Relay (Cloudflare Worker, free).</b> In the Cloudflare dashboard: <i>Workers &amp; Pages → Create → Worker</i>, name it <code>entsoe-relay</code>, <i>Edit code</i>, paste <a href="https://github.com/stephj997/entsoe-dashboard/blob/main/worker/worker.js" target="_blank" rel="noopener">worker/worker.js</a>, <i>Deploy</i>. Under <i>Settings → Variables</i> add <code>ALLOWED_ORIGINS</code> = <code>https://stephj997.github.io</code>. Paste the worker URL above.</li>
-              <li><b>Daily snapshot (GitHub Actions).</b> In the repository: <i>Settings → Secrets and variables → Actions → New repository secret</i>, name <code>ENTSOE_API_KEY</code>, value = your token. The workflow then downloads the zones in <code>snapshot.config.json</code> every day.</li>
+              <li><b>Daily snapshot (GitHub Actions).</b> With the <code>ENTSOE_API_KEY</code> repository secret set, a daily workflow publishes the zones in <code>snapshot.config.json</code>, limited to datasets on ENTSO-E's free re-use list (cross-border physical flows, imbalance prices and volumes, CC BY 4.0; GB interconnectors excluded). Day-ahead prices, load and generation are never republished: each visitor fetches them with their own token.</li>
             </ol>
-            <p class="hint">Data: ENTSO-E Transparency Platform (CC BY 4.0 for items on ENTSO-E's free re-use list). Generation per type is aggregated per bidding zone; values are average MW over each interval.</p>
+            <p class="hint">Data: ENTSO-E Transparency Platform. Items on ENTSO-E's List of Data Available for Free Re-use are CC BY 4.0 (credit ENTSO-E, say if you changed the data). Other items, including day-ahead prices (owned by the power exchanges), actual load and generation per type, are fine for your own analysis but need the primary data owner's agreement before you republish them.</p>
           </div>
         </div>
       </section>

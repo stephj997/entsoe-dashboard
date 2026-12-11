@@ -44,7 +44,8 @@ export class Loader {
     }
     if (this.snapshot && this.mode !== 'live' && this.snapshot.has(key)) {
       const fetchedAt = this.snapshot.fetchedAt(key);
-      if (!live || fetchedAt >= chunk.end + SETTLED_AFTER) {
+      const partial = this.snapshot.isPartial?.(key);
+      if (!live || (fetchedAt >= chunk.end + SETTLED_AFTER && !partial)) {
         const s = await this.snapshot.get(key).catch(() => null);
         if (s) { this.mem.set(key, s); this.stats.snapshot++; return s; }
       }

@@ -62,6 +62,7 @@ export class Snapshot {
   }
   has(key) { return !!this.manifest?.chunks?.[key]; }
   fetchedAt(key) { return this.manifest?.chunks?.[key] ?? 0; }
+  isPartial(key) { return !!this.manifest?.partial?.[key]; }
   async get(key) {
     const r = await fetch(`${this.base}chunks/${key}.json.gz`);
     if (!r.ok) return null;

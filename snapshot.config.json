@@ -1,7 +1,24 @@
 {
-  "_comment": "Areas and datasets pre-downloaded by GitHub Actions into data/ (served with the site, no API key needed). Edit and push to change. Dataset ids: gen, load, price, cap, wsf, flows, sched, netpos, hydro, imb, imbvol.",
-  "areas": ["DE_LU", "FR", "IT", "IT_NORD", "ES", "NL"],
-  "datasets": ["gen", "load", "price", "cap", "wsf", "flows", "netpos", "hydro"],
+  "_comment": "Data pre-downloaded by GitHub Actions and published with the site (no token needed). Only items on ENTSO-E's 'List of Data Available for Free Re-use' (CC BY 4.0) belong here: cross-border physical flows (12.1.G), imbalance prices (17.1.G), imbalance volumes (17.1.H). Day-ahead prices, actual load, generation, capacity and reservoirs are NOT on that list: they are only fetched live, with each visitor's own token. Borders with GB (BritNed, IFA, Nemo Link), MD, TR and UA are excluded from the list and are dropped here.",
+  "areas": [
+    "DE_LU",
+    "FR",
+    "IT",
+    "IT_NORD",
+    "ES",
+    "NL"
+  ],
+  "datasets": [
+    "flows",
+    "imb",
+    "imbvol"
+  ],
+  "excludeNeighbours": [
+    "GB",
+    "MD",
+    "TR",
+    "UA"
+  ],
   "from": "2024-01",
   "maxMinutesPerRun": 45
 }

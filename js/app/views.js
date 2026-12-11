@@ -363,7 +363,8 @@ async function runDownload() {
       const wb = XLSX.utils.book_new();
       const about = [['ENTSO-E Power Explorer export'], ['Source', 'ENTSO-E Transparency Platform (transparency.entsoe.eu)'], ['Period', `${state.from} to ${state.to} (inclusive)`],
         ['Resolution', state.res], ['Units', `${state.unit} for power/energy series; prices as published`], ['Time zone', tables[0]?.R.tz], ['Generated', new Date().toISOString()],
-        ['Note', 'MW = average power over the interval; MWh/GWh/TWh = energy within the interval. Net imports: + import. Net position: + export.']];
+        ['Note', 'MW = average power over the interval; MWh/GWh/TWh = energy within the interval. Net imports: + import. Net position: + export.'],
+        ['Licence', "Items on ENTSO-E's List of Data Available for Free Re-use (e.g. physical flows, balancing data) are CC BY 4.0: credit ENTSO-E Transparency Platform and state that values were aggregated. Day-ahead prices, actual load, generation and capacity are not on that list: re-publication needs the primary data owner's agreement."]];
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(about), 'About');
       for (const t of tables) {
         const head = [`Time (${t.R.tz})`, 'Time (UTC)', ...t.ids.map(id => `${t.R.cols[id].label} [${t.R.cols[id].unit}]`)];
@@ -442,7 +443,7 @@ function initSettings() {
 function renderSnapInfo() {
   const s = app.snapshot.summary();
   $('snapInfo').innerHTML = s
-    ? `Updated ${new Date(s.generated).toLocaleString('en-GB')}. ${s.chunks} chunks, ${esc(s.first)} → ${esc(s.last)}.<br>Zones: <b>${s.areas.map(a => a.replace('_', '-')).join(', ')}</b><br>Datasets: ${s.datasets.join(', ')}.<br>These load without a token. Edit <code>snapshot.config.json</code> in the repository to change them.`
+    ? `Updated ${new Date(s.generated).toLocaleString('en-GB')}. ${s.chunks} chunks, ${esc(s.first)} → ${esc(s.last)}.<br>Zones: <b>${s.areas.map(a => a.replace('_', '-')).join(', ')}</b><br>Datasets: ${s.datasets.map(d => DATASETS[d]?.label ?? d).join('; ')}.<br>These load without a token and are limited to ENTSO-E's free re-use list (CC BY 4.0). Edit <code>snapshot.config.json</code> in the repository to change zones.`
     : 'No snapshot published yet. It appears after the GitHub Actions workflow has run with the <code>ENTSOE_API_KEY</code> secret set.';
   sourceBadge();
 }

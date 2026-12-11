@@ -256,7 +256,7 @@ export async function loadExplorer(explicit) {
     const used = ['mem', 'cache', 'snapshot', 'live'].map(k => [k, st[k] - before[k]]).filter(([, n]) => n > 0);
     $('loadInfo').textContent = `${dsIds.length} dataset(s), ${frame.cols.size} series. Chunks from ${used.map(([k, n]) => `${k === 'mem' ? 'memory' : k}: ${n}`).join(', ') || '–'}.`;
     if (frame.errors?.length) message('error', `Some data could not be loaded (${frame.errors.length}).`, frame.errors);
-    if (frame.missing?.length) message('warn', `No data available offline for ${frame.missing.length} chunk(s) of this zone/period: they are not in the published snapshot. Set up live access in <b>Setup</b> to fetch them.`, frame.missing);
+    if (frame.missing?.length) message('warn', `${frame.missing.length} chunk(s) need your own API token: the public snapshot only holds cross-border flows and imbalance data (ENTSO-E free re-use list). Add your token in <b>Setup</b> to load prices, load and generation.`, frame.missing);
     const borderWarn = frame.warnings.filter(w => !/no matching data/i.test(w));
     if (borderWarn.length) message('info', `${borderWarn.length} border request(s) returned errors (usually a border without published data).`, borderWarn);
     renderCurrent();
@@ -366,7 +366,7 @@ async function boot() {
   if (app.loader.client || app.snapshot.manifest) loadExplorer(false);
   else {
     renderCurrent();
-    message('info', 'Welcome! To fetch data, open <b>Setup</b>: add your Cloudflare relay URL and ENTSO-E token. Zones in the daily snapshot work without a token once the first GitHub Actions run has finished.');
+    message('info', 'Welcome! To load data, open <b>Setup</b> and paste your own ENTSO-E API token. Without a token, only the published cross-border flows and imbalance data (CC BY 4.0) are available.');
   }
 }
 boot();
