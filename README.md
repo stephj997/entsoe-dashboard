@@ -64,7 +64,11 @@ then add two repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_
 Dashboard route: Cloudflare → *Workers & Pages* → *Create* → *Worker* → name `entsoe-relay` → *Deploy* →
 *Edit code* → paste `worker/worker.js` → *Deploy*. Then *Settings → Variables and secrets* → add
 `ALLOWED_ORIGINS` = `https://stephj997.github.io`.
-CLI route: `cd worker && npx wrangler deploy`.
+CLI route: `npx wrangler deploy` (uses `wrangler.toml` at the repository root).
+
+**Connected to Git (current setup):** the Worker `entsoe-relay` is linked to this repository through Cloudflare
+Workers Builds, so every push to `main` redeploys the relay using the root `wrangler.toml`. Don't remove that file:
+without it, Cloudflare would publish the repository as a static site instead of the relay.
 
 Open the site → **Setup** → paste `https://entsoe-relay.<your-subdomain>.workers.dev` and your token →
 *Test connection* → *Save*.

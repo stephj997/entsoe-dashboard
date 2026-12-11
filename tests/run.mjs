@@ -171,5 +171,25 @@ await test('crypto: round trip, wrong passphrase rejected, tamper detected', asy
   await assert.rejects(() => decryptBytes(k2, enc));
 });
 
+await test('ENTSO-E internal timeout is retried; live failure falls back to snapshot copy', async () => {
+  let calls = 0;
+  const ack = '<Acknowledgement_MarketDocument><Reason><code>999</code><text>An unexpected error occurred: I/O error ... Timeout deadline: 5000 MILLISECONDS</text></Reason></Acknowledgement_MarketDocument>';
+  const flaky = async () => (++calls < 2 ? new Response(ack, { status: 400, headers: { 'content-type': 'text/xml' } }) : new Response(noDataDoc(), { headers: { 'content-type': 'text/xml' } }));
+  const c = new EntsoeClient(flaky, { retries: 2 });
+  const t0 = Date.now();
+  const docs = await c.query({ documentType: 'A65' });
+  assert.equal(calls, 2); assert.deepEqual(docs, []);
+  assert.ok(Date.now() - t0 < 10000);
+  // fallback
+  const dead = new EntsoeClient(async () => new Response(ack.replace('unexpected error occurred: I/O error ... Timeout deadline: 5000 MILLISECONDS', 'Some permanent failure'), { status: 400, headers: { 'content-type': 'text/xml' } }), { retries: 0 });
+  const snapChunk = { v: 1, ds: 'price', area: 'FR', chunk, fetched: Date.UTC(2024, 1, 1), series: [{ id: 'price', kind: 'price', unit: 'EUR/MWh', label: 'p', segs: [{ s: Date.UTC(2024, 0, 1), r: 'PT60M', v: [50] }] }], warnings: [] };
+  const snapshot = { has: () => true, get: async () => snapChunk, fetchedAt: () => 0, isPartial: () => false };
+  const loader = new Loader({ client: dead, snapshot });
+  const f = await loader.load('FR', ['price'], Date.UTC(2024, 0, 1), Date.UTC(2024, 0, 1, 1));
+  assert.equal(f.col('price').data[0], 50);
+  assert.ok(f.warnings.some(w => /live update failed/.test(w)));
+  assert.equal(f.errors.length, 0);
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

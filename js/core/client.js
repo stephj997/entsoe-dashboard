@@ -109,7 +109,9 @@ export class EntsoeClient {
     const doc = parseDocument(text);
     if (doc.ack) {
       if (isNoData(doc)) return [];
-      throw new EntsoeError(`ENTSO-E: ${doc.ack.text || 'error ' + doc.ack.code}`, { status: res.status });
+      // ENTSO-E's back end sometimes times out internally; those replies are worth retrying.
+      const transient = /unexpected error|timeout|time-out|temporarily|try again|I\/O error/i.test(doc.ack.text || '');
+      throw new EntsoeError(`ENTSO-E: ${doc.ack.text || 'error ' + doc.ack.code}`, { status: res.status, retryable: transient });
     }
     if (!res.ok) throw new EntsoeError(`HTTP ${res.status}: ${text.slice(0, 200)}`, { status: res.status });
     return [doc];

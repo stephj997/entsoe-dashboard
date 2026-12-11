@@ -58,7 +58,21 @@ export class Loader {
       }
       return null;
     }
-    const data = await fetchChunk(this.client, dsId, area, chunk);
+    let data;
+    try {
+      data = await fetchChunk(this.client, dsId, area, chunk);
+    } catch (e) {
+      // Live failed (ENTSO-E or relay trouble): fall back to an older copy if there is one.
+      if (e.status === 401 || e.status === 403) throw e;
+      const stale = m
+        ?? (this.store ? await this.store.get(key).catch(() => null) : null)
+        ?? (this.snapshot?.has(key) ? await this.snapshot.get(key).catch(() => null) : null);
+      if (stale) {
+        this.stats.stale = (this.stats.stale || 0) + 1;
+        return { ...stale, warnings: [...(stale.warnings || []), `${dsId} ${chunk.id}: live update failed (${e.message}); showing data fetched ${new Date(stale.fetched).toISOString().slice(0, 16).replace('T', ' ')} UTC`] };
+      }
+      throw e;
+    }
     this.stats.live++;
     this.mem.set(key, data);
     if (this.store) await this.store.put(key, data).catch(() => {});
