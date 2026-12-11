@@ -191,5 +191,44 @@ await test('ENTSO-E internal timeout is retried; live failure falls back to snap
   assert.equal(f.errors.length, 0);
 });
 
+await test('countries: DK sums its zones, drops internal border, shows each zone price', async () => {
+  const xml = (v, key = 'quantity') => `<?xml version="1.0"?><X_MarketDocument><TimeSeries><curveType>A01</curveType><MktPSRType><psrType>B19</psrType></MktPSRType><Period><timeInterval><start>2024-01-01T00:00Z</start><end>2024-01-01T01:00Z</end></timeInterval><resolution>PT60M</resolution><Point><position>1</position><${key}>${v}</${key}></Point></Period></TimeSeries></X_MarketDocument>`;
+  const DK1 = '10YDK-1--------W', DK2 = '10YDK-2--------M', DE = '10Y1001A1001A82H';
+  const seen = [];
+  const t = async p => {
+    seen.push(p);
+    const r = b => new Response(b, { headers: { 'content-type': 'text/xml' } });
+    if (p.documentType === 'A75') return r(xml(p.in_Domain === DK1 ? 1000 : 400));
+    if (p.documentType === 'A44') return r(xml(p.in_Domain === DK1 ? 50 : 70, 'price.amount'));
+    if (p.documentType === 'A11') {
+      if (p.out_Domain === DK1 && p.in_Domain === DK2) return r(xml(999)); // internal: must be ignored
+      if (p.out_Domain === DE && p.in_Domain === DK1) return r(xml(300));
+      if (p.out_Domain === DK2 && p.in_Domain === DE) return r(xml(100));
+    }
+    return r(noDataDoc());
+  };
+  const loader = new Loader({ client: new EntsoeClient(t) });
+  const f = await loader.load('DK', ['gen', 'price', 'flows'], Date.UTC(2024, 0, 1), Date.UTC(2024, 0, 1, 1));
+  assert.equal(f.col('gen:B19').data[0], 1400);
+  assert.equal(f.col('price:DK_1').data[0], 50);
+  assert.equal(f.col('price:DK_2').data[0], 70);
+  assert.equal(f.col('price').data[0], 50); // reference zone DK1
+  assert.equal(f.col('netflow:DE_LU').data[0], 200); // 300 in via DK1, 100 out via DK2
+  assert.ok(!f.ids('flow:').some(id => id.includes('DK_1>DK_2') || id.includes('DK_2>DK_1') || id.includes('DK>DK')));
+  assert.equal(f.col('netflow:total').data[0], 200);
+});
+
+await test('countries: DE uses its own generation, DE-LU price and DE-LU borders', async () => {
+  const seen = [];
+  const t = async p => { seen.push(p); return new Response(noDataDoc(), { headers: { 'content-type': 'text/xml' } }); };
+  const loader = new Loader({ client: new EntsoeClient(t) });
+  await loader.load('DE', ['gen', 'price', 'flows'], Date.UTC(2024, 0, 1), Date.UTC(2024, 0, 1, 1));
+  assert.ok(seen.some(p => p.documentType === 'A75' && p.in_Domain === '10Y1001A1001A83F'));
+  assert.ok(seen.some(p => p.documentType === 'A44' && p.in_Domain === '10Y1001A1001A82H'));
+  const flows = seen.filter(p => p.documentType === 'A11');
+  assert.equal(flows.length, 22); // 11 DE-LU borders x 2 directions
+  assert.ok(flows.every(p => p.in_Domain === '10Y1001A1001A82H' || p.out_Domain === '10Y1001A1001A82H'));
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

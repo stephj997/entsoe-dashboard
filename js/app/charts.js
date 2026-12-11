@@ -181,6 +181,17 @@ export function buildPanel(panelId, R, frame, opts) {
     }
 
     case 'price': {
+      const zoneIds = Object.keys(R.cols).filter(id => id.startsWith('price:'));
+      if (zoneIds.length > 1) {
+        // a country with several bidding zones: one line per zone, fixed colour per zone
+        const order = AREA_BY_KEY[area]?.priceZones ?? [];
+        zoneIds.sort((x, y) => order.indexOf(x.slice(6)) - order.indexOf(y.slice(6)));
+        const unit = c(zoneIds[0]).unit;
+        const opt = baseOption(R, { unit, slider: opts.slider });
+        opt.series = zoneIds.map((id, k) => lineSeries(R, c(id).label, v(id), k < PALETTE.length ? PALETTE[order.indexOf(id.slice(6)) % PALETTE.length] : OTHER_COLOR, k === 0 ? { markLine: zeroLine() } : { lineStyle: { width: 1.6 } }));
+        opt.yAxis.scale = true;
+        return { option: opt, ids: zoneIds, sub: `${unit} · one line per bidding zone (no national price)` };
+      }
       if (!c('price')) return null;
       const opt = baseOption(R, { unit: c('price').unit, slider: opts.slider, legend: false });
       const p = v('price');

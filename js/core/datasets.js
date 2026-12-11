@@ -161,8 +161,10 @@ export const DATASETS = {
     label: 'Cross-border physical flows (all borders)',
     article: '12.1.G', chunking: 'month', perBorder: true,
     requests(area, chunk) {
-      const a = zoneCodeAt(area, chunk.start);
-      return (AREA_BY_KEY[area]?.neighbours ?? []).flatMap(n => {
+      // a country inside a larger bidding zone (e.g. DE in DE-LU) uses that zone's borders
+      const self = AREA_BY_KEY[area]?.flowKey ?? area;
+      const a = zoneCodeAt(self, chunk.start);
+      return (AREA_BY_KEY[self]?.neighbours ?? []).flatMap(n => {
         const nc = zoneCodeAt(n, chunk.start);
         return [
           { tag: `flow:${n}>${area}`, params: { documentType: 'A11', out_Domain: nc, in_Domain: a, ...periodParams(chunk) } },
@@ -182,8 +184,10 @@ export const DATASETS = {
     label: 'Scheduled commercial exchanges, total (all borders)',
     article: '12.1.F', chunking: 'month', perBorder: true,
     requests(area, chunk) {
-      const a = zoneCodeAt(area, chunk.start);
-      return (AREA_BY_KEY[area]?.neighbours ?? []).flatMap(n => {
+      // a country inside a larger bidding zone (e.g. DE in DE-LU) uses that zone's borders
+      const self = AREA_BY_KEY[area]?.flowKey ?? area;
+      const a = zoneCodeAt(self, chunk.start);
+      return (AREA_BY_KEY[self]?.neighbours ?? []).flatMap(n => {
         const nc = zoneCodeAt(n, chunk.start);
         return [
           { tag: `sched:${n}>${area}`, params: { documentType: 'A09', 'contract_MarketAgreement.Type': 'A05', out_Domain: nc, in_Domain: a, ...periodParams(chunk) } },

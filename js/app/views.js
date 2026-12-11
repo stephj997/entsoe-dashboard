@@ -356,7 +356,7 @@ function renderStats() {
 }
 
 // ---------------- Download ----------------
-const RAW_RE = /^(gen:B\d\d(:cons)?|load(:fcst)?|price|cap:B\d\d|wsf:B\d\d|flow:.*|sched:.*|netpos|hydro|imb(:\w+)?|imbvol)$/;
+const RAW_RE = /^(gen:B\d\d(:cons)?|load(:fcst)?|price(:\w+)?|cap:B\d\d|wsf:B\d\d|flow:.*|sched:.*|netpos|hydro|imb(:\w+)?|imbvol)$/;
 
 async function runDownload() {
   const zones = getDlZones();
