@@ -22,6 +22,13 @@ function corsHeaders(origin) {
   };
 }
 
+function normalizeOrigin(entry) {
+  const e = String(entry || '').trim();
+  if (!e) return '';
+  if (e === '*') return '*';
+  try { return new URL(/^https?:\/\//i.test(e) ? e : `https://${e}`).origin; } catch { return ''; }
+}
+
 function json(body, status, extra = {}) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...extra } });
 }
@@ -36,7 +43,10 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get('Origin') || '';
-    const allowed = (env.ALLOWED_ORIGINS || DEFAULT_ORIGINS).split(',').map(s => s.trim()).filter(Boolean);
+    // Accept entries like "stephj997.github.io", "https://stephj997.github.io/" or
+    // "https://stephj997.github.io/entsoe-dashboard": only the origin part counts.
+    // The dashboard's own site is always allowed.
+    const allowed = [...new Set([DEFAULT_ORIGINS, ...(env.ALLOWED_ORIGINS || '').split(',')].map(normalizeOrigin).filter(Boolean))];
     const originOk = !origin || allowed.includes('*') || allowed.includes(origin) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
     const cors = origin && originOk ? corsHeaders(origin) : {};
 
