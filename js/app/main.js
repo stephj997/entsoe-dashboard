@@ -85,7 +85,7 @@ export function sourceBadge() {
   const live = s.relayUrl && s.token && s.mode !== 'snapshot';
   const snap = app.snapshot.summary();
   const parts = [];
-  if (snap) parts.push(`Snapshot ${snap.areas.length} zones`);
+  if (snap) parts.push(`Snapshot ${snap.areas.length} zones${snap.encrypted ? (snap.unlocked ? ' 🔓' : ' 🔒') : ''}`);
   parts.push(live ? 'Live relay ✓' : 'Live: not set up');
   b.textContent = parts.join(' · ');
   b.classList.toggle('live', !!live);
@@ -360,13 +360,14 @@ async function boot() {
   syncSidebar();
   syncPanels();
   await app.snapshot.init();
+  if (app.settings.passphrase) await app.snapshot.unlock(app.settings.passphrase);
   rebuildLoader();
   views.init();
   writeHash();
   if (app.loader.client || app.snapshot.manifest) loadExplorer(false);
   else {
     renderCurrent();
-    message('info', 'Welcome! To load data, open <b>Setup</b> and paste your own ENTSO-E API token. Without a token, only the published cross-border flows and imbalance data (CC BY 4.0) are available.');
+    message('info', 'Welcome! To load data, open <b>Setup</b> and paste your own ENTSO-E API token. Without a token, only the published cross-border flows and imbalance data (CC BY 4.0) are available. If you set up a private snapshot, enter its passphrase there too.');
   }
 }
 boot();

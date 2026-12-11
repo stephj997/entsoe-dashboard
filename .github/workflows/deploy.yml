@@ -37,7 +37,7 @@ jobs:
           node-version: 22
 
       - name: Unit tests
-        run: node tests/run.mjs
+        run: node tests/run.mjs && sh tests/snapshot_test.sh
 
       - name: Restore snapshot data (branch snapshot-data)
         run: |
@@ -52,6 +52,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.fetch
         env:
           ENTSOE_API_KEY: ${{ secrets.ENTSOE_API_KEY }}
+          SNAPSHOT_PASSPHRASE: ${{ secrets.SNAPSHOT_PASSPHRASE }}
         run: node scripts/snapshot.mjs
 
       - name: Save snapshot data (orphan branch, no history growth)

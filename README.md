@@ -32,12 +32,20 @@ The ENTSO-E API sends no CORS headers, so a browser page cannot read it directly
 1. **Live, through your relay** (any zone, any period): a tiny Cloudflare Worker (`worker/worker.js`)
    forwards requests to `web-api.tp.entsoe.eu`. You paste the relay URL and your API token in **Setup**;
    the token stays in your browser (session only unless you tick "remember") and is sent only to your relay.
-2. **Daily snapshot, no token needed, free re-use data only**: the GitHub Actions workflow downloads data
-   with the `ENTSOE_API_KEY` secret and publishes it with the site as gzipped chunks, **limited to items on
-   ENTSO-E's List of Data Available for Free Re-use (CC BY 4.0)**: cross-border physical flows (12.1.G),
-   imbalance prices (17.1.G) and imbalance volumes (17.1.H). Borders excluded from that list (GB
-   interconnectors BritNed, IFA and Nemo Link; MD, TR, UA) are dropped. The script refuses any other dataset.
-   The data lives on the `snapshot-data` branch, force-pushed each run, so the repository history doesn't grow.
+2. **Daily snapshot** (GitHub Actions, `ENTSOE_API_KEY` secret), in two parts:
+   - **Open, no token needed**: only items on ENTSO-E's *List of Data Available for Free Re-use*
+     (CC BY 4.0): cross-border physical flows (12.1.G), imbalance prices (17.1.G), imbalance volumes (17.1.H).
+     Borders excluded from that list (GB interconnectors BritNed, IFA, Nemo Link; MD, TR, UA) are dropped.
+     The script refuses any other dataset in this part.
+   - **Private, encrypted**: prices, load, generation, capacity, wind/solar forecasts, net positions and
+     reservoirs (`privateDatasets`) are written **only** as AES-256-GCM ciphertext (`*.json.gz.enc`), with a
+     key derived from the `SNAPSHOT_PASSPHRASE` secret (PBKDF2-SHA256, 600,000 iterations, random salt in the
+     manifest). The files are public but unreadable without the passphrase; the dashboard asks for it in
+     **Setup** and decrypts in the browser. Without the secret, these datasets are skipped. Changing the
+     passphrase makes the next run discard and re-download them. Keep the passphrase to yourself: this data is
+     for your own use (re-use rights for these items can't be sub-licensed).
+
+   Everything lives on the `snapshot-data` branch, force-pushed each run, so the repository history doesn't grow.
 
 Loaded chunks (dataset × zone × month) are cached in the browser (IndexedDB). Settled months are reused;
 recent ones are refreshed.
@@ -64,7 +72,8 @@ Open the site → **Setup** → paste `https://entsoe-relay.<your-subdomain>.wor
 ### 2. Snapshot (optional but recommended)
 
 Repository → *Settings → Secrets and variables → Actions* → *New repository secret*:
-`ENTSOE_API_KEY` = your token. Then *Actions → Snapshot data & deploy site → Run workflow*.
+`ENTSOE_API_KEY` = your token, and optionally `SNAPSHOT_PASSPHRASE` = a long passphrase (at least 12
+characters; a few random words is good) for the private, encrypted part. Then *Actions → Snapshot data & deploy site → Run workflow*.
 The first run backfills from `from` in `snapshot.config.json` (newest first, 45 minutes per run;
 later daily runs continue and keep the recent month fresh).
 
@@ -94,7 +103,8 @@ is shown as negative generation; net position is + export. Derived series: resid
 No build step: plain ES modules, ECharts and SheetJS from jsDelivr, `vendor/fflate.js` for zip/gzip.
 
 ```
-node tests/run.mjs                      # parser, resampling and analysis tests
+node tests/run.mjs                      # parser, resampling, analysis and crypto tests
+sh tests/snapshot_test.sh               # snapshot script end to end, mocked API (open vs encrypted)
 ENTSOE_API_KEY=... node scripts/snapshot.mjs
 python3 -m http.server                  # then open http://localhost:8000
 ```
@@ -109,5 +119,6 @@ for Free Re-use* (version of 18 October 2023, under the Terms of Use in force fr
 CC BY 4.0: credit ENTSO-E and say that values were aggregated or derived. Other items, including day-ahead
 prices (12.1.D, owned by the power exchanges), actual load (6.1.A), generation per type (16.1.B&C),
 installed capacity (14.1.A) and reservoir filling (16.1.D), are not on that list. This repository never
-republishes them: each user fetches them live with their own API token, for their own use. Check the current
+republishes them in readable form: each user fetches them live with their own API token, and the owner's
+private snapshot of them is encrypted. Check the current
 list on the Transparency Platform before publishing figures made with them.

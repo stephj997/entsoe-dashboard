@@ -81,7 +81,7 @@
       </section>
 
       <section class="credit">
-        <div class="hint">Source: <a href="https://transparency.entsoe.eu" target="_blank" rel="noopener">ENTSO-E Transparency Platform</a>. Values aggregated and derived by this dashboard. The published snapshot holds only items on ENTSO-E's free re-use list (CC BY 4.0): cross-border physical flows and imbalance data. Everything else loads live with your own API token.</div>
+        <div class="hint">Source: <a href="https://transparency.entsoe.eu" target="_blank" rel="noopener">ENTSO-E Transparency Platform</a>. Values aggregated and derived by this dashboard. Open snapshot data: cross-border physical flows and imbalance data, CC BY 4.0 (ENTSO-E free re-use list). Prices, load and generation load live with your own API token, or from your encrypted private snapshot.</div>
       </section>
     </aside>
 
@@ -206,8 +206,10 @@
             <p class="hint">The ENTSO-E API blocks direct browser calls (no CORS), so live requests go through your own Cloudflare Worker relay (already filled in below). Paste your ENTSO-E token, click <b>Test connection</b>, then <b>Save</b>. The token is only sent to the relay, which forwards it to ENTSO-E.</p>
             <div class="field"><label for="relayUrl">Relay URL</label><input id="relayUrl" placeholder="https://entsoe-relay.<your-subdomain>.workers.dev"></div>
             <div class="field"><label for="token">ENTSO-E API token</label><input id="token" type="password" autocomplete="off" placeholder="paste your security token"></div>
+            <div class="field"><label for="passphrase">Private snapshot passphrase <span class="hint">(optional)</span></label><input id="passphrase" type="password" autocomplete="off" placeholder="the SNAPSHOT_PASSPHRASE you set on GitHub"></div>
+            <div class="hint">Opens the encrypted copy of prices, load and generation that GitHub downloads for you daily. Without it, those load live with your token.</div>
             <div class="formrow">
-              <label><input type="checkbox" id="remember"> Remember on this device (stored in this browser only)</label>
+              <label><input type="checkbox" id="remember"> Remember token and passphrase on this device (stored in this browser only)</label>
             </div>
             <div class="formrow">
               <label>Data source <select id="mode">
@@ -230,8 +232,8 @@
           <div class="card prose">
             <h3>One-time setup</h3>
             <ol>
-              <li><b>Relay (Cloudflare Worker, free).</b> In the Cloudflare dashboard: <i>Workers &amp; Pages → Create → Worker</i>, name it <code>entsoe-relay</code>, <i>Edit code</i>, paste <a href="https://github.com/stephj997/entsoe-dashboard/blob/main/worker/worker.js" target="_blank" rel="noopener">worker/worker.js</a>, <i>Deploy</i>. Under <i>Settings → Variables</i> add <code>ALLOWED_ORIGINS</code> = <code>https://stephj997.github.io</code>. Paste the worker URL above.</li>
-              <li><b>Daily snapshot (GitHub Actions).</b> With the <code>ENTSOE_API_KEY</code> repository secret set, a daily workflow publishes the zones in <code>snapshot.config.json</code>, limited to datasets on ENTSO-E's free re-use list (cross-border physical flows, imbalance prices and volumes, CC BY 4.0; GB interconnectors excluded). Day-ahead prices, load and generation are never republished: each visitor fetches them with their own token.</li>
+              <li><b>Relay (Cloudflare Worker).</b> Deployed at <code>entsoe-relay.stefano-jiang97.workers.dev</code> and pre-filled above. To update it, see the README.</li>
+              <li><b>Daily snapshot (GitHub Actions).</b> With the <code>ENTSOE_API_KEY</code> repository secret set, a daily workflow downloads the zones in <code>snapshot.config.json</code>. Data on ENTSO-E's free re-use list (cross-border physical flows, imbalance prices and volumes, CC BY 4.0; GB interconnectors excluded) is published openly. Prices, load, generation, capacity and reservoirs are only stored <b>encrypted</b> (AES-256) with the <code>SNAPSHOT_PASSPHRASE</code> secret: they are for your own use, so keep the passphrase to yourself.</li>
             </ol>
             <p class="hint">Data: ENTSO-E Transparency Platform. Items on ENTSO-E's List of Data Available for Free Re-use are CC BY 4.0 (credit ENTSO-E, say if you changed the data). Other items, including day-ahead prices (owned by the power exchanges), actual load and generation per type, are fine for your own analysis but need the primary data owner's agreement before you republish them.</p>
           </div>

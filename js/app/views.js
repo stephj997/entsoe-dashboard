@@ -409,13 +409,23 @@ async function runDownload() {
 // ---------------- Setup ----------------
 function initSettings() {
   const s = app.settings;
-  $('relayUrl').value = s.relayUrl; $('token').value = s.token; $('remember').checked = s.remember; $('mode').value = s.mode;
-  const read = () => ({ relayUrl: $('relayUrl').value.trim().replace(/\/+$/, ''), token: $('token').value.trim(), remember: $('remember').checked, mode: $('mode').value });
-  $('saveSettings').onclick = () => {
+  $('relayUrl').value = s.relayUrl; $('token').value = s.token; $('passphrase').value = s.passphrase || ''; $('remember').checked = s.remember; $('mode').value = s.mode;
+  const read = () => ({ relayUrl: $('relayUrl').value.trim().replace(/\/+$/, ''), token: $('token').value.trim(), passphrase: $('passphrase').value, remember: $('remember').checked, mode: $('mode').value });
+  $('saveSettings').onclick = async () => {
     Object.assign(app.settings, read());
     saveSettings(app.settings);
+    let note = '';
+    if (app.settings.passphrase && app.snapshot.manifest?.crypto) {
+      $('settingsOut').textContent = 'Checking passphrase…';
+      note = (await app.snapshot.unlock(app.settings.passphrase)) ? ' Private snapshot unlocked.' : ' ✗ The passphrase does not open the private snapshot.';
+    } else if (app.settings.passphrase) {
+      note = ' (No private snapshot published yet.)';
+    } else {
+      app.snapshot.key = null;
+    }
     rebuildLoader();
-    $('settingsOut').textContent = 'Saved.' + (app.settings.remember ? '' : ' The token is kept for this browser tab session only.');
+    renderSnapInfo();
+    $('settingsOut').textContent = 'Saved.' + note + (app.settings.remember ? '' : ' Token and passphrase are kept for this browser session only.');
   };
   $('testConn').onclick = async () => {
     const s2 = read();
@@ -442,8 +452,9 @@ function initSettings() {
 
 function renderSnapInfo() {
   const s = app.snapshot.summary();
+  const priv = s?.encrypted ? `<br>Private, encrypted: ${s.encrypted} chunks of ${s.privateDatasets.map(d => DATASETS[d]?.label ?? d).join('; ')}. <b>${s.unlocked ? '🔓 Unlocked' : '🔒 Locked: enter your passphrase above'}</b>.` : '';
   $('snapInfo').innerHTML = s
-    ? `Updated ${new Date(s.generated).toLocaleString('en-GB')}. ${s.chunks} chunks, ${esc(s.first)} → ${esc(s.last)}.<br>Zones: <b>${s.areas.map(a => a.replace('_', '-')).join(', ')}</b><br>Datasets: ${s.datasets.map(d => DATASETS[d]?.label ?? d).join('; ')}.<br>These load without a token and are limited to ENTSO-E's free re-use list (CC BY 4.0). Edit <code>snapshot.config.json</code> in the repository to change zones.`
+    ? `Updated ${new Date(s.generated).toLocaleString('en-GB')}. ${s.chunks} chunks, ${esc(s.first)} → ${esc(s.last)}.<br>Zones: <b>${s.areas.map(a => a.replace('_', '-')).join(', ')}</b><br>Open (CC BY 4.0, no token needed): ${s.datasets.map(d => DATASETS[d]?.label ?? d).join('; ')}.${priv}<br>Edit <code>snapshot.config.json</code> in the repository to change zones.`
     : 'No snapshot published yet. It appears after the GitHub Actions workflow has run with the <code>ENTSOE_API_KEY</code> secret set.';
   sourceBadge();
 }

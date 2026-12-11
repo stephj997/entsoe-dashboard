@@ -156,5 +156,20 @@ await test('dunkelflaute + extremes + negative price runs', async () => {
   assert.ok(st.gen[0].capturePrice > 0);
 });
 
+await test('crypto: round trip, wrong passphrase rejected, tamper detected', async () => {
+  const { newHeader, unlock, encryptBytes, decryptBytes } = await import('../js/core/crypto.js');
+  const { header, key } = await newHeader('correct horse battery staple');
+  assert.equal(header.iterations, 600000);
+  const data = new TextEncoder().encode('{"price":[1,2,3]}');
+  const enc = await encryptBytes(key, data);
+  assert.notDeepEqual(enc.subarray(12, 12 + data.length), data);
+  const k2 = await unlock('correct horse battery staple', header);
+  assert.ok(k2);
+  assert.deepEqual(await decryptBytes(k2, enc), data);
+  assert.equal(await unlock('wrong passphrase!!', header), null);
+  enc[20] ^= 1;
+  await assert.rejects(() => decryptBytes(k2, enc));
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

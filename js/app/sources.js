@@ -2,6 +2,7 @@
 import { gunzipSync, strFromU8 } from '../../vendor/fflate.js';
 import { EntsoeClient, relayTransport } from '../core/client.js';
 import { Loader } from '../core/loader.js';
+import { unlock, decryptBytes } from '../core/crypto.js';
 
 // ---------- IndexedDB chunk cache ----------
 const DB = 'entsoe-explorer';
@@ -52,6 +53,7 @@ export class Snapshot {
   constructor(base = 'data/') {
     this.base = base;
     this.manifest = null;
+    this.key = null; // AES key for the private (encrypted) chunks, once unlocked
   }
   async init() {
     try {
@@ -60,13 +62,24 @@ export class Snapshot {
     } catch { /* no snapshot */ }
     return this;
   }
-  has(key) { return !!this.manifest?.chunks?.[key]; }
+  hasPrivate() { return !!this.manifest?.crypto && Object.keys(this.manifest.enc || {}).length > 0; }
+  /** Try a passphrase; returns true when it opens the private snapshot. */
+  async unlock(passphrase) {
+    this.key = await unlock(passphrase, this.manifest?.crypto);
+    return !!this.key;
+  }
+  isEncrypted(key) { return !!this.manifest?.enc?.[key]; }
+  // Encrypted chunks count as available only once unlocked.
+  has(key) { return !!this.manifest?.chunks?.[key] && (!this.isEncrypted(key) || !!this.key); }
   fetchedAt(key) { return this.manifest?.chunks?.[key] ?? 0; }
   isPartial(key) { return !!this.manifest?.partial?.[key]; }
   async get(key) {
-    const r = await fetch(`${this.base}chunks/${key}.json.gz`);
+    const enc = this.isEncrypted(key);
+    if (enc && !this.key) return null;
+    const r = await fetch(`${this.base}chunks/${key}.json.gz${enc ? '.enc' : ''}`);
     if (!r.ok) return null;
-    const buf = new Uint8Array(await r.arrayBuffer());
+    let buf = new Uint8Array(await r.arrayBuffer());
+    if (enc) buf = await decryptBytes(this.key, buf);
     const raw = buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf) : buf;
     return JSON.parse(strFromU8(raw));
   }
@@ -75,9 +88,11 @@ export class Snapshot {
     const keys = Object.keys(this.manifest.chunks || {});
     const months = new Set(keys.map(k => k.split('/')[2]));
     const sorted = [...months].filter(m => m.length === 7).sort();
+    const enc = Object.keys(this.manifest.enc || {}).length;
     return {
       generated: this.manifest.generated, areas: this.manifest.areas || [], datasets: this.manifest.datasets || [],
-      chunks: keys.length, first: sorted[0], last: sorted[sorted.length - 1],
+      privateDatasets: this.manifest.privateDatasets || [], chunks: keys.length, encrypted: enc, unlocked: !!this.key,
+      first: sorted[0], last: sorted[sorted.length - 1],
     };
   }
 }
@@ -89,15 +104,17 @@ export function loadSettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(LS) || '{}'); } catch { /* ignore */ }
   try { if (!s.token) s.token = sessionStorage.getItem(LS + '-token') || ''; } catch { /* ignore */ }
-  const out = { relayUrl: '', token: '', remember: false, mode: 'auto', ...s };
+  try { if (!s.passphrase) s.passphrase = sessionStorage.getItem(LS + '-pass') || ''; } catch { /* ignore */ }
+  const out = { relayUrl: '', token: '', passphrase: '', remember: false, mode: 'auto', ...s };
   if (!out.relayUrl) out.relayUrl = DEFAULT_RELAY;
   return out;
 }
 export function saveSettings(s) {
-  const { token, ...rest } = s;
+  const { token, passphrase, ...rest } = s;
   try {
     localStorage.setItem(LS, JSON.stringify(s.remember ? s : rest));
     sessionStorage.setItem(LS + '-token', token || '');
+    sessionStorage.setItem(LS + '-pass', passphrase || '');
   } catch { /* storage unavailable */ }
 }
 
