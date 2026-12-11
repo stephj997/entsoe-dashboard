@@ -41,14 +41,35 @@ const METRICS = {
 
 function zonePicker(host, selected, max = 8) {
   host.innerHTML = AREAS.map(a => `<label title="${esc(a.label)}"><input type="checkbox" value="${a.key}" ${selected.includes(a.key) ? 'checked' : ''}>${a.key.replace('_', '-')}</label>`).join('');
-  host.addEventListener('change', e => {
-    const checked = [...host.querySelectorAll('input:checked')];
-    if (checked.length > max) { e.target.checked = false; message('warn', `Up to ${max} zones at a time.`); }
-  });
-  return () => {
-    const order = [...host.querySelectorAll('input:checked')].map(i => i.value);
-    return order;
+  // header: "Zones · 3 of 8 selected · Clear", and an inline note instead of stacked banners
+  const label = host.parentElement.querySelector('label');
+  const base = label.textContent.replace(/\s*\(.*\)\s*$/, '');
+  label.classList.add('pickhead');
+  label.innerHTML = `${esc(base)} <span class="count"></span> <button type="button" class="linkbtn">Clear</button>`;
+  const warn = document.createElement('div');
+  warn.className = 'pickwarn';
+  host.after(warn);
+  const refresh = () => {
+    const n = host.querySelectorAll('input:checked').length;
+    host.querySelectorAll('label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked));
+    label.querySelector('.count').textContent = `· ${n} of ${max} selected`;
   };
+  label.querySelector('.linkbtn').onclick = e => {
+    e.preventDefault();
+    host.querySelectorAll('input:checked').forEach(i => { i.checked = false; });
+    warn.textContent = '';
+    refresh();
+  };
+  host.addEventListener('change', e => {
+    const n = host.querySelectorAll('input:checked').length;
+    if (n > max) {
+      e.target.checked = false;
+      warn.textContent = `Up to ${max} zones at a time: untick one first.`;
+    } else warn.textContent = '';
+    refresh();
+  });
+  refresh();
+  return () => [...host.querySelectorAll('input:checked')].map(i => i.value);
 }
 
 let getCmpZones; let getDlZones;
@@ -56,8 +77,7 @@ let getCmpZones; let getDlZones;
 export function init() {
   $('cmpMetric').innerHTML = Object.entries(METRICS).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('');
   $('hmMetric').innerHTML = $('cmpMetric').innerHTML;
-  const nb = AREA_BY_KEY[state.zone]?.neighbours.filter(n => AREA_BY_KEY[n]).slice(0, 3) ?? [];
-  getCmpZones = zonePicker($('cmpZones'), [state.zone, ...nb]);
+  getCmpZones = zonePicker($('cmpZones'), [state.zone]);
   getDlZones = zonePicker($('dlZones'), [state.zone], 20);
   $('cmpLoad').onclick = runCompare;
   $('cmpLayout').onchange = () => cmpLast && drawCompare(cmpLast);

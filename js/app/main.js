@@ -72,7 +72,10 @@ export function resampleFor(frame, ids, zone = state.zone) {
 }
 
 export function message(kind, html, details) {
+  // don't stack identical messages
+  for (const m of $('messages').children) if (m.dataset.key === kind + html) return m;
   const box = el(`<div class="msg ${kind}"><div>${html}${details?.length ? `<details><summary>${details.length} detail(s)</summary>${details.map(d => esc(d)).join('<br>')}</details>` : ''}</div><button class="x" title="Dismiss">✕</button></div>`);
+  box.dataset.key = kind + html;
   box.querySelector('.x').onclick = () => box.remove();
   $('messages').appendChild(box);
   return box;
