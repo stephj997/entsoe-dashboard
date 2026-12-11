@@ -342,6 +342,8 @@ function setupPinning(R) {
     const zr = chart.getZr();
     let down = null;
     zr.on('mousedown', e => { down = [e.offsetX, e.offsetY]; });
+    // leaving a panel would hide its hour line: redraw the pinned line when that happens
+    zr.on('globalout', () => { if (pinnedAt !== null) setTimeout(showPinned, 0); });
     zr.on('click', e => {
       if (down && Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) > 4) return; // a drag (zoom), not a click
       if (!chart.containPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY])) return; // legend, title, slider…
@@ -353,20 +355,24 @@ function setupPinning(R) {
     });
   }
 }
+function showPinned() {
+  if (pinnedAt === null) return;
+  // aligned panels share the same x pixel for a given time
+  const x = app.charts[0].convertToPixel({ xAxisIndex: 0 }, pinnedAt + 1);
+  for (const c of app.charts) c.dispatchAction({ type: 'showTip', x, y: c.getHeight() / 3 });
+}
 function pin(t, R) {
   pinnedAt = t;
   setPinned(true);
-  for (const c of app.charts) c.setOption({ tooltip: { triggerOn: 'none', alwaysShowContent: true } });
-  // aligned panels share the same x pixel for a given time
-  const x = app.charts[0].convertToPixel({ xAxisIndex: 0 }, t + 1);
-  for (const c of app.charts) c.dispatchAction({ type: 'showTip', x, y: c.getHeight() / 3 });
+  for (const c of app.charts) c.setOption({ tooltip: { triggerOn: 'none', alwaysShowContent: true }, axisPointer: { triggerOn: 'none' } });
+  showPinned();
   showPinNote(fmtLocal(t, R.res));
 }
 function unpin() {
   pinnedAt = null;
   setPinned(false);
   for (const c of app.charts) {
-    c.setOption({ tooltip: { triggerOn: 'mousemove|click', alwaysShowContent: false } });
+    c.setOption({ tooltip: { triggerOn: 'mousemove|click', alwaysShowContent: false }, axisPointer: { triggerOn: 'mousemove|click' } });
     c.dispatchAction({ type: 'hideTip' });
   }
   showPinNote();
