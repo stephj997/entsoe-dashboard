@@ -102,6 +102,9 @@ jobs:
             rm -rf .git
           fi
 
+      - name: Make browsers download the new version of every file
+        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
+        run: node scripts/stamp-version.mjs "${GITHUB_SHA::10}"
       - uses: actions/configure-pages@v5
         if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
       - uses: actions/upload-pages-artifact@v3

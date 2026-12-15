@@ -437,8 +437,12 @@ export async function loadExplorer(explicit) {
     const slow = warn.filter(w => !stale.includes(w) && /timed out|did not answer|busy|No answer from the relay|HTTP 5\d\d/i.test(w));
     const other = warn.filter(w => !stale.includes(w) && !slow.includes(w));
     if (stale.length) message('info', `ENTSO-E didn't respond for ${stale.length} part(s) of this period, so older saved data is shown there.`, stale);
-    if (slow.length) message('warn', `${slow.length} request(s) got no answer from ENTSO-E (its servers are slow or overloaded right now). Those series are blank; try <b>↻ Update</b> (left) again later.`, slow);
-    if (other.length) message('info', `${other.length} request(s) returned an error from ENTSO-E (often a border or item with no published data).`, other);
+    // the daily copy has these series but stays locked without the passphrase: say so
+    const locked = app.snapshot?.manifest?.enc && !app.snapshot.key && (slow.length || other.length)
+      ? ' <b>Your daily copy already has this data, but it is locked:</b> enter your passphrase in <a href="#" data-goto="settings">Setup</a> to use it.' : '';
+    if (locked) { slow.length ? (slow.hint = locked) : (other.hint = locked); }
+    if (slow.length) message('warn', `${slow.length} request(s) got no answer from ENTSO-E (its servers are slow or overloaded right now). Those series are blank; try <b>↻ Update</b> (left) again later.${slow.hint || ''}`, slow);
+    if (other.length) message('info', `${other.length} request(s) returned an error from ENTSO-E (often a border or item with no published data).${other.hint || ''}`, other);
     renderCurrent();
   } catch (e) {
     if (seq !== loadSeq) return;
