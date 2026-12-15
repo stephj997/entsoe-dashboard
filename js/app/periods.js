@@ -37,12 +37,30 @@ function shiftDate(s, dy) {
   return `${yy}-${String(m).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
 }
 const baseYear = () => Number(state.from.slice(0, 4));
+const addDaysIso = (s, k) => new Date(Date.parse(s + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
+const weekday = s => new Date(s + 'T00:00:00Z').getUTCDay();
+const fmtDay = s => new Date(s + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** The dates compared for an earlier year: the same calendar dates, or (Match weekdays) the nearest
+ * stretch of the same length starting on the same weekday (moved at most 3 days). */
+function rangeFor(dy) {
+  let from = shiftDate(state.from, dy);
+  let move = 0;
+  if (dy && $('perWeekday').checked) {
+    move = (weekday(state.from) - weekday(from) + 7) % 7;
+    if (move > 3) move -= 7;
+    from = addDaysIso(from, move);
+  }
+  const len = Math.round((Date.parse(state.to) - Date.parse(state.from)) / 864e5);
+  const to = dy && $('perWeekday').checked ? addDaysIso(from, len) : shiftDate(state.to, dy);
+  return { from, to, move };
+}
 
 export function initPeriods() {
   $('perMetric').innerHTML = PANELS.map(p => `<option value="${p.id}">${esc(p.title)}</option>`).join('');
   $('perMetric').value = 'gen';
   $('perLoad').onclick = run;
   $('perMetric').onchange = () => { if (last) run(); };
+  $('perWeekday').onchange = () => { if (last) run(); else yearChips(); };
   document.addEventListener('legendfilter', () => { if (charts.length) queueTable(); });
 }
 
@@ -68,7 +86,7 @@ function yearChips() {
   $('perWhat').innerHTML = `<b>${esc(areaLabel(state.zone))}</b>, ${esc(state.from.slice(5))} → ${esc(state.to.slice(5))} (${span} day${span === 1 ? '' : 's'}) · change the zone and dates on the left`;
 }
 
-const runKey = () => [state.zone, state.from, state.to, state.res, state.unit, state.tz, $('perMetric').value, (years || []).join(','), JSON.stringify(state.opts)].join('|');
+const runKey = () => [state.zone, state.from, state.to, state.res, state.unit, state.tz, $('perMetric').value, $('perWeekday').checked, (years || []).join(','), JSON.stringify(state.opts)].join('|');
 
 export function renderPeriods() {
   yearChips();
@@ -91,13 +109,13 @@ async function run() {
     for (let k = 0; k < list.length; k++) {
       btn.textContent = `Loading ${list[k]}…`;
       const dy = list[k] - Y;
-      const from = shiftDate(state.from, dy); const to = shiftDate(state.to, dy);
+      const { from, to, move } = rangeFor(dy);
       const [y1, m1, d1] = from.split('-').map(Number);
       const [y2, m2, d2] = to.split('-').map(Number);
       const start = localToUtc(tz, Date.UTC(y1, m1 - 1, d1));
       const end = localToUtc(tz, Date.UTC(y2, m2 - 1, d2 + 1));
       const frame = await app.loader.load(state.zone, ds, start, end);
-      Rs.push({ year: list[k], dy, frame, R: resampleFor(frame) });
+      Rs.push({ year: list[k], dy, frame, R: resampleFor(frame), from, to, move });
     }
   } catch (e) {
     message('error', `Couldn't load ${esc(String(list[Rs.length]))} for the comparison. Check your connection and try again in a moment.`, [e.message]);
@@ -110,8 +128,13 @@ async function run() {
 }
 
 /** The resampled data of an earlier year moved onto the most recent year's calendar. */
-function onBaseCalendar(R, dy, base) {
+function onBaseCalendar(R, dy, base, ent) {
   if (!dy) return R;
+  if (ent?.move !== undefined && $('perWeekday').checked) {
+    // weekday-matched: one fixed shift (whole days), so 29 February needs no special care
+    const off = Date.parse(state.from + 'T00:00:00Z') - Date.parse(ent.from + 'T00:00:00Z');
+    return { ...R, t: R.t.map(x => x + off), xMin: base.xMin, xMax: base.xMax, realTime: x => x - off };
+  }
   const keep = []; const t = [];
   R.t.forEach((x, i) => { const s = shiftTime(x, -dy); if (s !== null) { keep.push(i); t.push(s); } });
   const cols = {};
@@ -130,14 +153,15 @@ function draw() {
   const base = Rs[0].R;
   const compact = isCompact();
   const shown = [];
-  Rs.forEach(({ year, dy, frame, R }, k) => {
-    const Rb = onBaseCalendar(R, dy, base);
+  Rs.forEach((ent, k) => {
+    const { year, dy, frame, R } = ent;
+    const Rb = onBaseCalendar(R, dy, base, ent);
     const lastOne = k === Rs.length - 1;
     const b = buildPanel(panel.id, Rb, frame, { ...state.opts, slider: lastOne });
     const box = document.createElement('div');
     box.className = 'chartbox';
     box.style.setProperty('--panel', panel.color);
-    box.innerHTML = `<h4><span class="ttl">${year}</span><span class="sub">${esc(panel.title)}${b ? ` · ${esc(b.sub)}` : ''}</span>${k ? `<span class="when">drawn on the ${Rs[0].year} calendar; the tooltip shows the real date</span>` : ''}</h4>` +
+    box.innerHTML = `<h4><span class="ttl">${year}</span><span class="when">${esc(fmtDay(ent.from))} → ${esc(fmtDay(ent.to))}${ent.move ? ` · moved ${ent.move > 0 ? '+' : ''}${ent.move} day${Math.abs(ent.move) === 1 ? '' : 's'} to match weekdays` : ''}</span><span class="sub">${esc(panel.title)}${b ? ` · ${esc(b.sub)}` : ''}</span>${k ? `<span class="when">drawn on the ${Rs[0].year} dates; the tooltip shows the real date</span>` : ''}</h4>` +
       (b ? '<div class="chart"></div>' : `<div class="nodata small"><span class="nodata-icon">–</span>No data for ${year}: it may not be in the daily copy yet (the history is still downloading), or ENTSO-E has none.</div>`);
     host.appendChild(box);
     if (!b) return;

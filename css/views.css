@@ -385,3 +385,4 @@ table.avail th:not(:first-child) { text-align: center; }
 .chg.up { color: #1f9d55; }
 .chg.down { color: #d64545; }
 #perYears .chip[disabled] { cursor: default; opacity: 1; }
+#view-periods .perwd { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; min-height: 40px; cursor: pointer; }
