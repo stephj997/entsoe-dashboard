@@ -19,6 +19,7 @@ let charts = [];
 let last = null; // { key, panel, years, Rs }
 let years = null; // earlier years ticked, e.g. [2025]
 let tableRaf = 0;
+let syncing = false; // while one chart's zoom is copied to the others
 
 const isLeap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 /** Same wall-clock time `dy` years later (dy can be negative); null for 29 Feb in a non-leap year. */
@@ -148,7 +149,20 @@ function draw() {
     c.dispatchAction({ type: 'takeGlobalCursor', key: 'dataZoomSelect', dataZoomSelectActive: true });
     c.__year = year;
     legendFilter(c, { scope: host }); // the charts are connected: a legend click reaches every year's chart
-    c.on('datazoom', queueTable);
+    // the slider sits under the last chart only: copy every zoom to the other years' charts
+    c.on('datazoom', () => {
+      if (syncing) return;
+      const [x0, x1] = windowOf(c);
+      syncing = true;
+      try {
+        for (const o of charts) {
+          if (o === c) continue;
+          const [y0, y1] = windowOf(o);
+          if (Math.abs(y0 - x0) > 1000 || Math.abs(y1 - x1) > 1000) o.dispatchAction({ type: 'dataZoom', startValue: x0, endValue: x1 }); // only when it differs: no ping-pong
+        }
+      } finally { syncing = false; }
+      queueTable();
+    });
     charts.push(c);
     shown.push(year);
   });
