@@ -1,7 +1,7 @@
 // Anomaly finder: hours where a measure crosses a threshold (a value or a percentile of the period),
 // filtered by hour of day and type of day, grouped into events of consecutive hours.
 import { esc } from './format.js';
-import { PSR } from '../core/psr.js';
+import { PSR, GROUPS as PSR_GROUPS } from '../core/psr.js';
 
 const DAY = 86400000;
 /** The measures one can search, built from the period's resampled table R. */
@@ -15,19 +15,18 @@ const BASE = [
   { id: 'imp', label: 'Net import (all borders)', get: R => R.cols['netflow:total'] },
 ];
 // Generation by type: the same items as the Balance (generation mix) chart.
-const MAIN_TYPES = [
-  { id: 'g:solar', label: 'Solar', psr: ['B16'] },
-  { id: 'g:wind', label: 'Wind (onshore + offshore)', psr: ['B19', 'B18'] },
-  { id: 'g:hydro', label: 'Hydro (run-of-river + reservoir + pumped storage)', psr: ['B11', 'B12', 'B10'] },
-  { id: 'g:nuclear', label: 'Nuclear', psr: ['B14'] },
-  { id: 'g:other', label: 'Other', psr: ['B20'] },
-];
-const MORE_TYPES = Object.entries(PSR).filter(([code]) => !['B16', 'B14', 'B20'].includes(code)) // already in the main five
-  .sort((a, b) => a[1].order - b[1].order)
+// One measure per group of the Balance chart, built from the same table (js/core/psr.js) so the two always match.
+const MAIN_TYPES = Object.entries(PSR_GROUPS).sort((x, y) => x[1].order - y[1].order).map(([g]) => {
+  const codes = Object.entries(PSR).filter(([, p]) => p.group === g).sort((x, y) => x[1].order - y[1].order).map(([c]) => c);
+  const parts = codes.map(c => PSR[c].name);
+  return { id: `g:grp:${g}`, label: parts.length > 1 ? `${g} (${parts.join(' + ')})` : g, psr: codes };
+});
+// Every single production type, for a closer look
+const MORE_TYPES = Object.entries(PSR).sort((a, b) => a[1].order - b[1].order)
   .map(([code, p]) => ({ id: `g:${code}`, label: p.name, psr: [code] }));
 const typeMeasure = m => ({ ...m, get: R => sumOf(R, m.psr.map(c => `gen:${c}`), m.label) });
 export const MEASURES = [...BASE, ...MAIN_TYPES.map(typeMeasure), ...MORE_TYPES.map(typeMeasure)];
-const GROUPS = [['Balance', BASE], ['Generation by type', MAIN_TYPES], ['More production types', MORE_TYPES]];
+const GROUPS = [['Balance', BASE], ['Generation groups (as in the Balance chart)', MAIN_TYPES], ['Single production types', MORE_TYPES]];
 
 function sumOf(R, ids, label) {
   const cols = ids.map(id => R.cols[id]).filter(Boolean);
