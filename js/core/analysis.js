@@ -171,6 +171,79 @@ export function findDunkelflaute(frame, { metric = 'cf:vres', threshold = 10, wi
   return { events };
 }
 
+/**
+ * Dunkelflaute detector used by the Anomalies panel.
+ * An event is a stretch of hours where the moving mean of the wind (+ solar) capacity factor stays below a threshold.
+ * The capacity factor is capacity-weighted (total wind + solar output / total wind + solar capacity), so wind and solar
+ * can make up for each other, as the literature recommends (Kittel & Schill 2024).
+ *
+ * @param {{tech?: 'vres'|'wind', basis?: 'cap'|'mean', thr?: number, win?: number, minH?: number, demand?: 'all'|'high'}} o
+ *   basis 'cap':  thr is a % of installed capacity (e.g. 6 % over 48 h as in Mockert et al. 2023). Needs capacity data.
+ *   basis 'mean': thr is a % of the period's average output (e.g. 50 %). Works without capacity data, from generation alone.
+ *   win: moving-mean window in hours (1 = every single hour below the threshold). minH: shortest event kept, in hours.
+ *   demand 'high': keep only events whose average load is above the period's average ("kalte Dunkelflaute").
+ * @returns {{events: object[], limit: number, avgSeries: number, avgCf: number, usedCap: boolean, hours: number} | {error: string}}
+ *   Events are sorted by energy deficit (most severe first). Times are UTC ms; MW/MWh values are hourly means/sums.
+ */
+export function detectDunkelflaute(frame, { tech = 'vres', basis = 'cap', thr = 10, win = 24, minH = 24, demand = 'all' } = {}) {
+  const gen = hourly(frame, tech === 'wind' ? 'gen:wind' : 'gen:vres');
+  if (!gen) return { error: 'nogen' };
+  const cf = hourly(frame, tech === 'wind' ? 'cf:wind' : 'cf:vres');
+  if (!cf && basis === 'cap') return { error: 'nocap' };
+  const s = cf ?? gen; // relative to the mean, a generation series has the same shape while capacity is constant
+  const m = s.length;
+  const avgS = meanOf(s, 0, m);
+  if (!Number.isFinite(avgS) || avgS <= 0) return { error: 'nodata' };
+  const limit = basis === 'cap' ? thr : (avgS * thr) / 100;
+  const W = Math.max(1, Math.round(win));
+  if (m < W) return { error: 'short' };
+
+  // flag every hour inside a window whose mean is below the limit (at least 75 % of the window's hours with data)
+  const pre = new Float64Array(m + 1); const cnt = new Float64Array(m + 1);
+  for (let i = 0; i < m; i++) { const ok = !Number.isNaN(s[i]); pre[i + 1] = pre[i] + (ok ? s[i] : 0); cnt[i + 1] = cnt[i] + (ok ? 1 : 0); }
+  const flag = new Uint8Array(m);
+  for (let a = 0; a + W <= m; a++) {
+    const k = cnt[a + W] - cnt[a];
+    if (k >= Math.max(1, W * 0.75) && (pre[a + W] - pre[a]) / k < limit) flag.fill(1, a, a + W);
+  }
+
+  const load = hourly(frame, 'load'); const residual = hourly(frame, 'residual');
+  const price = hourly(frame, 'price'); const imp = hourly(frame, 'netflow:total');
+  const avgGen = meanOf(gen, 0, m); const avgLoad = meanOf(load, 0, m);
+  const events = [];
+  for (let i = 0; i < m;) {
+    if (!flag[i]) { i++; continue; }
+    let j = i; while (j < m && flag[j]) j++;
+    const runEnd = j;
+    // the event starts and ends on hours that are themselves below the limit
+    while (i < j && !(s[i] < limit)) i++;
+    while (j > i && !(s[j - 1] < limit)) j--;
+    if (j - i >= minH) {
+      let trough = i; let deficit = 0;
+      for (let h = i; h < j; h++) {
+        if (s[h] < s[trough] || Number.isNaN(s[trough])) trough = h;
+        if (!Number.isNaN(gen[h])) deficit += avgGen - gen[h]; // MWh: hourly MW over one hour
+      }
+      const meanLoad = meanOf(load, i, j);
+      events.push({
+        i0: i, i1: j, hours: j - i, start: frame.start + i * HOUR, end: frame.start + j * HOUR, trough: frame.start + trough * HOUR,
+        meanCf: meanOf(cf, i, j), minCf: minOf(cf, i, j), relMean: (100 * meanOf(s, i, j)) / avgS,
+        deficitMWh: deficit, meanGen: meanOf(gen, i, j),
+        meanLoad, loadRel: (100 * meanLoad) / avgLoad, highDemand: meanLoad > avgLoad,
+        meanResidual: meanOf(residual, i, j), maxResidual: maxOf(residual, i, j),
+        meanPrice: meanOf(price, i, j), maxPrice: maxOf(price, i, j), meanNetImport: meanOf(imp, i, j),
+      });
+    }
+    i = runEnd;
+  }
+  const kept = demand === 'high' ? events.filter(e => e.highDemand) : events;
+  kept.sort((a, b) => b.deficitMWh - a.deficitMWh);
+  return {
+    events: kept, limit, avgSeries: avgS, avgCf: cf ? avgS : NaN, usedCap: !!cf, avgGen, avgLoad,
+    hours: kept.reduce((t, e) => t + e.hours, 0), noLoad: demand === 'high' && !load,
+  };
+}
+
 /** Top-N hours of a metric, at most one per local day, with context. */
 export function findExtremes(frame, tz, id, { n = 15, mode = 'high' } = {}) {
   const h = {};

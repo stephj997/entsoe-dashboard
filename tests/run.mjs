@@ -156,6 +156,49 @@ await test('dunkelflaute + extremes + negative price runs', async () => {
   assert.ok(st.gen[0].capturePrice > 0);
 });
 
+await test('dunkelflaute detector (Anomalies): capacity and relative thresholds, shortfall, demand filter', async () => {
+  const { Frame } = await import('../js/core/frame.js');
+  const { deriveAll } = await import('../js/core/derive.js');
+  const { detectDunkelflaute } = await import('../js/core/analysis.js');
+  const start = Date.UTC(2024, 10, 1); const H = 3600000;
+  const make = (withCap, coldLoad) => {
+    const f = new Frame('DE_LU', start, start + 10 * 86400000);
+    const low = i => { const h = i / 4; return h >= 72 && h < 120; }; // 48 h at 5 % CF
+    f.derive('gen:B19', { kind: 'power', unit: 'MW', label: 'w' }, i => (low(i) ? 3000 : 25000));
+    if (withCap) f.derive('cap:B19', { kind: 'capacity', unit: 'MW', label: 'c' }, () => 60000);
+    f.derive('load', { kind: 'power', unit: 'MW', label: 'l' }, i => (coldLoad && low(i) ? 70000 : 60000));
+    f.derive('price', { kind: 'price', unit: 'EUR/MWh', label: 'p' }, i => (low(i) ? 300 : 80));
+    return deriveAll(f);
+  };
+  const f = make(true, false);
+  let r = detectDunkelflaute(f, { basis: 'cap', thr: 10, win: 24, minH: 24 });
+  assert.equal(r.events.length, 1);
+  const e = r.events[0];
+  assert.equal(e.start, start + 72 * H); assert.equal(e.hours, 48); assert.equal(e.trough >= e.start && e.trough < e.end, true);
+  assert.equal(Math.round(e.meanCf), 5);
+  assert.equal(Math.round(e.deficitMWh), (20600 - 3000) * 48); // average output 20 600 MW over the period
+  assert.equal(Math.round(e.meanPrice), 300);
+  assert.equal(Math.round(e.meanResidual), 57000);
+  // 48-h mean below 6 % of capacity: the event is exactly 48 h, so it is found
+  assert.equal(detectDunkelflaute(f, { basis: 'cap', thr: 6, win: 48, minH: 24 }).events.length, 1);
+  // 4 % of capacity: nothing
+  assert.equal(detectDunkelflaute(f, { basis: 'cap', thr: 4, win: 24, minH: 24 }).events.length, 0);
+  // relative: 50 % of the average CF (34.3 %) = 17.2 % of capacity
+  r = detectDunkelflaute(f, { basis: 'mean', thr: 50, win: 24, minH: 24 });
+  assert.equal(r.events.length, 1); assert.equal(Math.round(r.limit * 10), 172);
+  // longer than the event: nothing
+  assert.equal(detectDunkelflaute(f, { basis: 'cap', thr: 10, win: 24, minH: 49 }).events.length, 0);
+  // no capacity data: an error for the capacity basis, the relative basis works from generation
+  const g = make(false, false);
+  assert.equal(detectDunkelflaute(g, { basis: 'cap' }).error, 'nocap');
+  r = detectDunkelflaute(g, { basis: 'mean', thr: 50 });
+  assert.equal(r.usedCap, false); assert.equal(r.events.length, 1); assert.equal(r.events[0].hours, 48);
+  // demand filter: flat load is not "high", a cold spell is
+  assert.equal(detectDunkelflaute(f, { demand: 'high' }).events.length, 0);
+  const c = detectDunkelflaute(make(true, true), { demand: 'high' });
+  assert.equal(c.events.length, 1); assert.equal(c.events[0].highDemand, true);
+});
+
 await test('crypto: round trip, wrong passphrase rejected, tamper detected', async () => {
   const { newHeader, unlock, encryptBytes, decryptBytes } = await import('../js/core/crypto.js');
   const { header, key } = await newHeader('correct horse battery staple');

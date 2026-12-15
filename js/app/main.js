@@ -37,6 +37,7 @@ export const app = {
   snapshot: new Snapshot(),
   loader: null,
   frame: null, // currently loaded explorer frame
+  extraDs: new Set(), // datasets a tool asked for on top of the charts' own (e.g. capacity for the Dunkelflaute search)
   charts: [],
   map: null, // 3D map (three.js), created on first render
   step: 1, // workflow: 1 Balance (generation mix) only, 2 more details around the chosen moment, 3 export
@@ -257,7 +258,10 @@ function initSidebar() {
   $('csvFmt').onchange = () => { localStorage.setItem(CSV_KEY, $('csvFmt').value); const d = $('dlStyle'); if (d) d.value = $('csvFmt').value; };
   $('exportRange').onclick = exportRange;
   app.anomalies = initAnomalyPanel({
-    btn: $('anomBtn'), panel: $('anomPanel'), getR: () => app.R, jump: i => jumpTo(app.R.t[i]),
+    btn: $('anomBtn'), panel: $('anomPanel'), getR: () => app.R, getFrame: () => app.frame, jump: i => jumpTo(app.R.t[i]),
+    jumpSpan: (t, lo, hi) => jumpTo(t, [lo, hi]),
+    // load more datasets for a search; true if a load was started (the search runs again when it is done)
+    need: ds => { const add = ds.filter(d => !app.extraDs.has(d)); if (!add.length) return false; add.forEach(d => app.extraDs.add(d)); loadExplorer(false); return true; },
     csv: (rows, name) => download(`${state.zone}_${name}_${state.from}_${state.to}.csv`, csvRows(rows, csvStyle()), 'text/csv;charset=utf-8'),
   });
   $('findSel').onchange = () => { const k = $('findSel').value; if (!k) return; $('findSel').value = ''; $('findSel').dispatchEvent(new Event('change')); findMoment(k); };
@@ -386,6 +390,7 @@ export function neededDatasets() {
   for (const p of PANELS) if (state.panels.has(p.id)) p.datasets(state.opts).forEach(d => ds.add(d));
   PANELS.find(p => p.id === TOP).datasets(state.opts).forEach(d => ds.add(d)); // step 1 of the workflow: Balance
   if (state.tab === 'events' || state.tab === 'stats') ['gen', 'load', 'price', 'cap', 'flows'].forEach(d => ds.add(d));
+  app.extraDs.forEach(d => ds.add(d));
   return [...ds];
 }
 
@@ -836,12 +841,16 @@ function findMoment(kind) {
   jumpTo(R.t[best]);
 }
 /** Zoom every chart on time t (about 3 days around it at hourly detail) and pin that hour. */
-function jumpTo(t) {
+/** Zoom every chart around local time t (or onto the span [from, to], with a margin) and pin the step that holds t. */
+function jumpTo(t, span) {
   if (app.step === 1) setStep(2); // the moment opens step 2: the other charts around it
   const R = app.R; if (!R || !app.charts.length) return;
   if (!document.body.classList.contains('charts-page') && matchMedia('(min-width: 901px)').matches) document.querySelector('#viewBar [data-view=charts]')?.click();
   const step = (R.t[1] - R.t[0]) || 3600e3;
-  const lo = Math.max(R.xMin, t - 36 * step); const hi = Math.min(R.xMax, t + 36 * step);
+  let k = 0; while (k + 1 < R.t.length && R.t[k + 1] <= t) k++; // the step that holds t (daily, weekly… views)
+  t = R.t[k] ?? t;
+  const pad = span ? Math.max(6 * step, 0.15 * (span[1] - span[0])) : 36 * step;
+  const lo = Math.max(R.xMin, (span ? span[0] : t) - pad); const hi = Math.min(R.xMax, (span ? span[1] : t) + pad);
   for (const c of app.charts) c.dispatchAction({ type: 'dataZoom', startValue: lo, endValue: hi });
   // pin once every chart has redrawn the zoom (else the values shown would be those of the old view)
   let done = false; const c0 = shownCharts()[0] ?? app.charts[0];

@@ -960,6 +960,9 @@ body.fresh .hero > *, body.fresh .chartbox, body.fresh .hud-card, body.fresh .st
 .an-thr .dd { flex: 1; min-width: 0; }
 .an-thr i { font-style: normal; color: var(--text-muted); }
 .an-hours input { width: 64px; }
+.an-form .an-wide { grid-column: span 2; }
+.an-note { grid-column: 1 / -1; margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--text-muted); }
+.an-note[hidden] { display: none; }
 .an-bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .an-sum { flex: 1; font-size: 12.5px; color: var(--text-secondary); }
 .an-sum b { color: var(--text-primary); }
