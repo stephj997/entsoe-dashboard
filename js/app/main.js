@@ -13,6 +13,7 @@ import { openRangePicker, rangePickerOpen } from './rangepicker.js';
 import { Snapshot, loadSettings, makeLoader } from './sources.js';
 import { esc, el, download, fmtNum } from './format.js';
 import * as views from './views.js';
+import { initPeriods, renderPeriods, resizePeriods } from './periods.js';
 
 // ---------------- state ----------------
 const today = new Date();
@@ -466,6 +467,7 @@ function estimateRequests(dsIds, start, end) {
 
 export function renderCurrent() {
   if (state.tab === 'explorer') renderExplorer();
+  else if (state.tab === 'periods') renderPeriods();
   else views.render(state.tab);
 }
 
@@ -923,7 +925,7 @@ window.addEventListener('resize', () => {
   rzTimer = setTimeout(() => {
     const now = isCompact();
     if (now !== wasCompact) { wasCompact = now; renderCurrent(); return; }
-    app.charts.forEach(c => c.resize()); views.resize(); markMapHour();
+    app.charts.forEach(c => c.resize()); views.resize(); resizePeriods(); markMapHour();
   }, 90);
 });
 
@@ -953,6 +955,7 @@ async function boot() {
   if (app.settings.passphrase) await app.snapshot.unlock(app.settings.passphrase);
   rebuildLoader();
   views.init();
+  initPeriods();
   document.querySelectorAll('select').forEach(sel => enhanceSelect(sel, { flags: sel.id === 'zone' }));
   writeHash();
   if (app.loader.client || app.snapshot.manifest) loadExplorer(false);

@@ -46,6 +46,10 @@ imbalance prices, with hourly detail across days, weeks or months.
   Click a neighbour to open it. Phones get a lighter version (no bloom); "reduce motion" stops the animations.
 - **Compare zones**: one metric (price, residual load, wind, renewable share, gas, net imports…) for up to
   8 zones, overlaid or one panel each, with a summary table.
+- **Compare periods**: the same chart (Balance, price, load…) for the same dates in up to four years, most recent
+  on top; older years are drawn on the latest year's calendar (tooltips show each real date). Drag on a chart to pick a
+  window: a table gives each item's total (energy units) or average (power, prices) per year and the change
+  `(year / year before) − 1`. Clicking legend items filters every year's chart and the table together.
 - **Heatmap**: hour of day × day for any metric.
 - **Events**: dunkelflaute finder (rolling wind/solar capacity factor below a threshold), extreme hours
   (prices, load, residual load, imports, renewable share) with context, negative-price runs. "Show" jumps the

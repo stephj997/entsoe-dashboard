@@ -99,7 +99,7 @@ function tooltipFormatter(R, unitOf) {
         const u = unitOf(p.seriesName);
         return `<tr><td style="padding:0;white-space:nowrap"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${p.color};margin-right:5px"></span>${p.seriesName}</td><td style="text-align:right;padding:0 0 0 10px;white-space:nowrap;font-variant-numeric:tabular-nums">${fmtNum(p.value[1], tipDigits(p.value[1]))} <span style="color:${INK.secondary}">${u}</span></td></tr>`;
       });
-    return `<div style="font-weight:600;margin-bottom:2px">${pinned ? '📌 ' : ''}${fmtLocal(t, R.res)}</div><table style="font-size:11px;line-height:1.3;border-collapse:collapse">${rows.join('')}</table>`;
+    return `<div style="font-weight:600;margin-bottom:2px">${pinned ? '📌 ' : ''}${fmtLocal(R.realTime ? R.realTime(t) : t, R.res)}</div><table style="font-size:11px;line-height:1.3;border-collapse:collapse">${rows.join('')}</table>`;
   };
 }
 
@@ -107,7 +107,8 @@ function tooltipFormatter(R, unitOf) {
 // so boxes of different panels never overlap.
 function tooltipPosition() {
   return (point, params, dom, rect, size) => {
-    const active = pinned || dom.closest('.chart') === hoveredChart;
+    // Compare periods: every year's chart shows its values at the same moment
+    const active = pinned || dom.closest('.chart') === hoveredChart || (hoveredChart && dom.closest('#perCharts')?.contains(hoveredChart));
     dom.style.visibility = active ? 'visible' : 'hidden';
     const [w, h] = size.contentSize;
     const [vw, vh] = size.viewSize;
@@ -393,7 +394,7 @@ if (typeof document !== 'undefined') {
     modKey = e.ctrlKey || e.metaKey || e.shiftKey;
     for (const c of legendCharts) {
       if (c.isDisposed?.()) { legendCharts.delete(c); continue; }
-      if (c.__legendOnly && !c.getDom().contains(e.target)) resetLegend(c);
+      if (c.__legendOnly && !(c.__scope ?? c.getDom()).contains(e.target)) resetLegend(c);
     }
   }, true);
 }
@@ -406,12 +407,16 @@ function applyLegend(chart, only) {
   for (const n of legendNames(chart)) selected[n] = !only || only.has(n);
   chart.__legendOnly = only && only.size ? only : null;
   chart.setOption({ legend: { selected } });
-  document.dispatchEvent(new CustomEvent('legendfilter')); // a pinned values box refreshes
+  document.dispatchEvent(new CustomEvent('legendfilter', { detail: { chart, only: chart.__legendOnly } })); // a pinned values box refreshes
 }
 function resetLegend(chart) { applyLegend(chart, null); }
 
-export function legendFilter(chart) {
+/** Click-to-isolate legend. `scope`: an element around several charts that share one filter
+ * (a click anywhere inside it keeps the filter; `onChange(only)` runs after each change). */
+export function legendFilter(chart, { scope = null, onChange = null } = {}) {
   legendCharts.add(chart);
+  chart.__scope = scope;
+  if (onChange) chart.__onLegend = onChange;
   // Mac: Ctrl+click opens the context menu; keep it off the chart
   chart.getDom().addEventListener('contextmenu', e => { if (e.ctrlKey) e.preventDefault(); });
   chart.on('legendselectchanged', e => {
@@ -426,5 +431,8 @@ export function legendFilter(chart) {
       only = cur && cur.size === 1 && cur.has(name) ? null : new Set([name]);
     }
     applyLegend(chart, only && only.size ? only : null);
+    chart.__onLegend?.(chart.__legendOnly);
   });
 }
+/** Show only these items (null = all), e.g. to copy another chart's filter. */
+export function setLegendOnly(chart, only) { applyLegend(chart, only && only.size ? new Set(only) : null); }

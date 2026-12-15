@@ -380,3 +380,8 @@ table.avail td.av.hole { color: #e8a33d; }
 table.avail td.av.part { color: var(--accent); }
 table.avail td.av.none { color: var(--text-muted); }
 table.avail th:not(:first-child) { text-align: center; }
+
+/* Compare periods: change % in the table */
+.chg.up { color: #1f9d55; }
+.chg.down { color: #d64545; }
+#perYears .chip[disabled] { cursor: default; opacity: 1; }

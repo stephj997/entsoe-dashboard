@@ -19,6 +19,7 @@
     <nav class="tabs" id="tabs">
       <button data-tab="explorer" class="active">Explorer</button>
       <button data-tab="compare">Compare zones</button>
+      <button data-tab="periods">Compare periods</button>
       <button data-tab="heatmap">Heatmap</button>
       <button data-tab="events">Events</button>
       <button data-tab="stats">Statistics</button>
@@ -179,6 +180,26 @@
           <div class="vempty"><span class="vempty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 16.5 8 11l4 3 9-9"/><path d="M3 20.5 9 16l4 2 8-6" opacity=".45"/></svg></span><b>Pick a few zones and press Compare</b><span>Each zone gets its own colour. Prices, demand, wind, solar and more are available.</span></div>
         </div>
         <div id="cmpTable"></div>
+      </section>
+
+      <!-- COMPARE PERIODS -->
+      <section class="view" id="view-periods">
+        <header class="vhead">
+          <span class="vh-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5v3M16 2.5v3"/><path d="M7 15.5l3-2.5 3 2 4-4" opacity=".6"/></svg></span>
+          <div><h2>Compare periods</h2><p>The same chart for the same dates in different years, the most recent on top. Drag on a chart to pick a window: the table shows the change of every item.</p></div>
+        </header>
+        <div class="vpanel">
+          <div class="ctl-row">
+            <div class="field"><label for="perMetric">What to compare</label><select id="perMetric"></select></div>
+            <div class="field"><label>Years</label><div class="chips" id="perYears"></div></div>
+            <button id="perLoad" class="primary vbtn">Compare</button>
+          </div>
+          <p class="vnote" id="perWhat"></p>
+        </div>
+        <div id="perCharts" class="charts">
+          <div class="vempty"><span class="vempty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18"/></svg></span><b>Pick what to compare and the years, then press Compare</b><span>The zone and the dates come from the left panel, for example Italy, 1 July to 31 August 2026.</span></div>
+        </div>
+        <div id="perTable"></div>
       </section>
 
       <!-- HEATMAP -->
