@@ -13,6 +13,21 @@ imbalance prices, with hourly detail across days, weeks or months.
 
 ## What it does
 
+- **Charts in three steps**: **1 Balance** (the generation mix stacked by type, net imports in grey and demand as a
+  bold red line: where the red line is above the plants, imports cover the gap), **2 More details** (price, borders,
+  load, wind and solar and the other panels under the Balance chart; each title names its ENTSO-E table, e.g.
+  *Energy Prices [12.1.D]*), **3 Export**.
+- **Legend filter, every chart**: click a legend item to show only that item; Ctrl+click (Cmd+click on a Mac) adds
+  more; clicking anywhere outside the chart shows everything again.
+- **Anomalies**: find the hours where a measure is above or below a threshold (value or percentile), by hour of day,
+  weekday/weekend and minimum duration. Measures: demand, generation, shortfall, residual load, wind + solar, price,
+  net import, every generation group of the Balance chart and every single production type.
+- **Generation groups** (with *Group fuels*; from `js/core/psr.js`, the same table for the chart and the anomalies):
+  Nuclear; Coal = lignite + hard coal + coal-derived gas; Gas; Oil = oil + oil shale; Other fossil = peat;
+  Other = waste + other; Bio = biomass; Other RES = geothermal + other renewable + marine; Hydro = run-of-river +
+  reservoir; Storage = pumped storage + energy storage (pumping shown below zero as *Storage (consumption)*);
+  Wind = offshore + onshore; Solar.
+
 - **Explorer**: stacked panels (generation mix, prices, load and residual load, cross-border net imports,
   wind and solar vs forecast, capacity factors, net position, forecast errors, reservoirs, imbalance) on one
   shared time axis. Hover shows the same hour in every panel; drag on any chart to zoom all of them
@@ -47,7 +62,7 @@ imbalance prices, with hourly detail across days, weeks or months.
 ## How the data gets to the page
 
 The ENTSO-E API sends no CORS headers, so a browser page cannot read it directly. The site therefore reads a
-copy that GitHub downloads for it every night; no Cloudflare or other relay is involved.
+copy that GitHub downloads for it every night, and gets anything newer live through a small Cloudflare relay (point 2).
 
 1. **Nightly snapshot** (GitHub Actions, `ENTSOE_API_KEY` secret), every day at **00:00 Italian time**
    (the workflow is scheduled at 22:00 and 23:00 UTC and runs only the one that is local midnight, so it follows
@@ -66,6 +81,12 @@ copy that GitHub downloads for it every night; no Cloudflare or other relay is i
 
    Everything lives on the `snapshot-data` branch, force-pushed each run, so the repository history doesn't grow.
    A run can also be started by hand: *Actions → Snapshot data & deploy site → Run workflow*.
+   An extra **catch-up run every 3 hours** (cron `30 */3 * * *`) continues any backlog; it only republishes the site
+   when it actually fetched something.
+   Each run asks ENTSO-E only for what is new or may have changed: months settled more than 5 days ago are kept as
+   they are, while months with missing hours are asked again weekly for up to 90 days after they end.
+   Zones in the copy (`snapshot.config.json`, from January 2019): DE_LU, FR, ES, NL, IT and its zones IT_NORD,
+   IT_CNOR, IT_CSUD, IT_SUD, IT_CALA, IT_SICI, IT_SARD, plus DK_1, DK_2, NO_1–NO_5, SE_1–SE_4.
 2. **Live data in the browser, through the Cloudflare relay.** The ENTSO-E API sends no CORS headers, so the
    site sends live requests (with each visitor's own token, never stored) through a small Cloudflare Worker
    (`worker/worker.js`, deployed automatically on every push through Cloudflare Workers Builds using the root
@@ -111,6 +132,9 @@ is shown as negative generation; net position is + export. Derived series: resid
 (load − wind − solar), net imports per border (+ import), renewable share, capacity factors, forecast errors.
 
 ## Development
+
+On every publish the workflow runs `scripts/stamp-version.mjs`, which adds `?v=<commit>` to the links between the
+site's own files, so browsers (Safari especially) can't mix old saved scripts with new ones after an update.
 
 No build step: plain ES modules, ECharts and SheetJS from jsDelivr, `vendor/fflate.js` for zip/gzip.
 
