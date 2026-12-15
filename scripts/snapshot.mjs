@@ -118,6 +118,7 @@ const jobs = [];
 for (const area of cfg.areas) {
   for (const ds of [...openDs, ...(usePrivate ? privateDs : [])]) {
     if (!DATASETS[ds]) { console.warn('unknown dataset', ds); continue; }
+    if (cfg.areaDatasets?.[area] && !cfg.areaDatasets[area].includes(ds)) continue; // e.g. Germany alone: the rest is the DE-LU zone's
     for (const ch of chunksFor(ds, from, now)) {
       const k = chunkKey(ds, area, ch.id);
       const fetched = manifest.chunks[k];

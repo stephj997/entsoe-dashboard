@@ -2,6 +2,7 @@
   "_comment": "Data pre-downloaded daily by GitHub Actions. 'datasets' are published openly and may only contain items on ENTSO-E's List of Data Available for Free Re-use (CC BY 4.0): flows (12.1.G), imb (17.1.G), imbvol (17.1.H); GB/MD/TR/UA borders are dropped. 'privateDatasets' are stored ONLY encrypted with the SNAPSHOT_PASSPHRASE secret (AES-256-GCM) for the repository owner's own use, and are skipped if that secret is missing.",
   "areas": [
     "DE_LU",
+    "DE",
     "FR",
     "IT",
     "IT_NORD",
@@ -39,6 +40,16 @@
     "netpos",
     "hydro"
   ],
+  "areaDatasets": {
+    "DE": [
+      "gen",
+      "load",
+      "cap",
+      "wsf",
+      "hydro"
+    ]
+  },
+  "_areaDatasets": "Only these datasets for the listed areas. Germany alone (DE): its own generation, load, capacity, forecasts and reservoirs; price, borders, net position and imbalance are those of the DE-LU bidding zone, already saved under DE_LU.",
   "excludeNeighbours": [
     "GB",
     "MD",

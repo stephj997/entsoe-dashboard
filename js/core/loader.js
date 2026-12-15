@@ -9,6 +9,13 @@ import { AREA_BY_KEY, priceRefOf } from './areas.js';
 // Series that are added up when a country is built from its bidding zones.
 const SUMMABLE = /^(gen:B\d\d(:cons)?|load(:fcst)?|cap:B\d\d|wsf:B\d\d|netpos|hydro|imbvol)$/;
 
+// items published per bidding zone, shared by the countries inside it
+const ZONE_ITEMS = new Set(['flows', 'sched', 'netpos', 'imb', 'imbvol']);
+/** The zone's chunk as the country's: flow:AT>DE_LU becomes flow:AT>DE. */
+function renameArea(data, from, to) {
+  const re = new RegExp(`(^|[>:])${from}(?=$|>)`, 'g');
+  return { ...data, area: to, series: data.series.map(s => ({ ...s, id: s.id.replace(re, `$1${to}`) })) };
+}
 const SETTLED_AFTER = 5 * DAY; // data this long after a chunk ends is treated as final
 
 export class Loader {
@@ -123,6 +130,9 @@ export class Loader {
       if (ds === 'price' && priceZones) {
         // country inside a larger market, or split into several zones: use the zones' prices
         for (const z of priceZones) for (const ch of chunksFor('price', start, end)) jobs.push({ ds, area: z, ch, priceZone: z });
+      } else if (a?.flowKey && ZONE_ITEMS.has(ds)) {
+        // a country inside a larger bidding zone (DE in DE-LU): borders, net position and imbalance are the zone's
+        for (const ch of chunksFor(ds, start, end)) jobs.push({ ds, area: a.flowKey, ch, asArea: area });
       } else {
         for (const ch of chunksFor(ds, start, end)) jobs.push({ ds, area, ch });
       }
@@ -137,6 +147,7 @@ export class Loader {
         const data = await this.getChunk(ds, job.area, ch);
         if (!data) missing.push(`${ds} ${job.area} ${ch.id}`);
         else if (job.priceZone) frame.addChunk(renamePrice(data, job.priceZone, job.priceZone === ref, priceZones.length > 1));
+        else if (job.asArea) frame.addChunk(renameArea(data, job.area, job.asArea));
         else frame.addChunk(data);
       } catch (e) {
         this.stats.failed++;
