@@ -7,14 +7,13 @@ import { THEME, alpha } from './theme.js';
 
 // Chart ink follows the active theme (theme.js mutates THEME in place).
 export const INK = THEME;
-const LOAD_RED = '#ff3b4f'; // demand line in the Balance chart
 const COARSE = new Set(['day', 'week', 'month', 'year']);
 
 // ---------- panel catalogue ----------
 // `help` explains each panel in plain words; `color` is its accent in the UI.
 export const PANELS = [
   { id: 'gen', title: 'Balance', ref: 'Actual Generation per Production Type [16.1.B&C] · Actual Total Load [6.1.A] · Physical Flows [12.1.G]', color: '#e8892b', datasets: o => ['gen', 'load', ...(o.imports ? [o.sched ? 'sched' : 'flows'] : [])], on: true,
-    help: 'Supply and demand hour by hour: which power plants produced the electricity, stacked by type (gas, nuclear, wind, solar…), plus net imports in grey. The bold red line is total demand (load): where it rises above the plants, imports cover the gap; where plants exceed it, the zone exports.' },
+    help: 'Supply and demand hour by hour: which power plants produced the electricity, stacked by type (gas, nuclear, wind, solar…), plus net imports in grey. The black line is total demand: where it rises above the plants, imports cover the gap; where plants exceed it, the zone exports.' },
   { id: 'price', title: 'Day-ahead price', ref: 'Energy Prices [12.1.D]', color: '#7c8cff', datasets: () => ['price'], on: true,
     help: 'The wholesale price set each day for every hour of the next day, in euros per megawatt-hour. Prices can go below zero when there is more sun or wind than the grid needs.' },
   { id: 'border', title: 'Cross-border net imports', ref: 'Physical Flows [12.1.G] / Commercial Schedules [12.1.F]', color: '#257de0', datasets: o => [o.sched ? 'sched' : 'flows'], on: true,
@@ -224,8 +223,7 @@ export function buildPanel(panelId, R, frame, opts) {
         if (s.areaStyle) s.areaStyle = { color: OTHER_COLOR, opacity: 0.45 };
         series.push(s);
       }
-      // demand sits right on top of the stack (plants + imports ≈ load), so it gets a bold red line with a dark halo to stand out
-      if (c('load')) series.push(lineSeries(R, 'Load', v('load'), LOAD_RED, { z: 6, lineStyle: { width: 2.6, shadowColor: 'rgba(0,0,0,0.55)', shadowBlur: 4 } }));
+      if (c('load')) series.push(lineSeries(R, 'Load', v('load'), INK.primary, { z: 5, lineStyle: { width: 1.6 } }));
       if (opts.fcst && c('load:fcst')) series.push(lineSeries(R, 'Load forecast', v('load:fcst'), '#6a4ce2', { z: 5, lineStyle: { width: 1.2, type: 'dashed' } }));
       opt.series = series;
       return { option: opt, ids: [...genIds, netId, 'load', 'load:fcst'].filter(c), sub: `${unit} · stacked by production type` };

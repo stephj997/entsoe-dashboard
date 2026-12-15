@@ -14,7 +14,7 @@ imbalance prices, with hourly detail across days, weeks or months.
 ## What it does
 
 - **Charts in three steps**: **1 Balance** (the generation mix stacked by type, net imports in grey and demand as a
-  bold red line: where the red line is above the plants, imports cover the gap), **2 More details** (price, borders,
+  black line (white in dark mode): where the line is above the plants, imports cover the gap), **2 More details** (price, borders,
   load, wind and solar and the other panels under the Balance chart; each title names its ENTSO-E table, e.g.
   *Energy Prices [12.1.D]*), **3 Export**.
 - **Legend filter, every chart**: click a legend item to show only that item; Ctrl+click (Cmd+click on a Mac) adds
