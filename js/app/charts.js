@@ -26,6 +26,8 @@ export const PANELS = [
     help: 'Actual wind and solar production (solid) compared with what was forecast the day before (dashed).' },
   { id: 'cf', title: 'Capacity factors', ref: 'Installed Generation Capacity Aggregated [14.1.A] · Actual Generation per Production Type [16.1.B&C]', color: '#2f7d32', datasets: () => ['gen', 'cap'], on: false,
     help: 'How hard wind and solar plants worked, as a % of what they could produce at full power. Very low values for days in a row are a "dunkelflaute".' },
+  { id: 'cap', title: 'Installed capacity', ref: 'Installed Generation Capacity Aggregated [14.1.A]', color: '#8a7564', datasets: () => ['cap'], on: false,
+    help: 'How much generating capacity is installed, by type (units of 1 MW or more). ENTSO-E publishes one value per year, valid on 1 January, so each year is drawn flat; a step shows the change from one year to the next.' },
   { id: 'netpos', title: 'Net position (day-ahead)', ref: 'Implicit Allocations Net Positions [12.1.E]', color: '#6a4ce2', datasets: () => ['netpos'], on: false,
     help: 'Whether the zone planned to be a net exporter (above zero) or importer (below zero) in the day-ahead market.' },
   { id: 'err', title: 'Forecast errors', ref: 'Actual Total Load [6.1.A] vs Forecast [6.1.B] · Wind and Solar Generation [16.1.B&C] vs Forecast [14.1.D]', color: '#8a5a00', datasets: () => ['load', 'gen', 'wsf'], on: false,
@@ -308,6 +310,32 @@ export function buildPanel(panelId, R, frame, opts) {
       if (opts.fcst && c('wsf:B16')) s.push(lineSeries(R, 'Solar forecast', v('wsf:B16'), '#f2b51d', { lineStyle: { type: 'dashed', width: 1.3 } }));
       opt.series = s;
       return { option: opt, ids: ['gen:wind', 'wsf:wind', 'gen:solar', 'wsf:B16'].filter(c), sub: `${unit} · actual (solid) vs day-ahead forecast (dashed)` };
+    }
+
+    case 'cap': {
+      // one value per year (1 January), stacked by type; flat across the year by construction
+      const capIds = Object.keys(R.cols).filter(id => /^cap:B\d\d$/.test(id));
+      if (!capIds.length) return null;
+      const unit = unitOfCols(R, capIds);
+      const opt = baseOption(R, { unit, slider: opts.slider });
+      const series = [];
+      if (opts.group) {
+        const groups = new Map();
+        for (const id of capIds) {
+          const g = PSR[id.slice(4, 7)]?.group ?? 'Other';
+          const arr = groups.get(g) ?? new Float64Array(R.t.length).fill(NaN);
+          const src = v(id);
+          for (let i = 0; i < src.length; i++) if (!Number.isNaN(src[i])) arr[i] = (Number.isNaN(arr[i]) ? 0 : arr[i]) + src[i];
+          groups.set(g, arr);
+        }
+        [...groups.entries()].sort((a, b) => GROUPS[a[0]].order - GROUPS[b[0]].order)
+          .forEach(([g, vals]) => series.push(stackSeries(R, g, vals, GROUPS[g].color, 'cap')));
+      } else {
+        capIds.sort((a, b) => psrOrder(a.slice(4, 7)) - psrOrder(b.slice(4, 7)))
+          .forEach(id => series.push(stackSeries(R, PSR[id.slice(4, 7)]?.name ?? c(id).label, v(id), PSR[id.slice(4, 7)]?.color ?? '#888', 'cap')));
+      }
+      opt.series = series;
+      return { option: opt, ids: capIds, sub: `${unit} · stacked by type · value on 1 January, flat across each year` };
     }
 
     case 'cf': {
