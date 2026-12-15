@@ -10,7 +10,7 @@ import { baseOption, isCompact, INK, legendFilter } from './charts.js';
 import { alpha } from './theme.js';
 import { saveSettings, idbStore } from './sources.js';
 import { fmtNum, esc, download, loadScript } from './format.js';
-import { state, app, displayTz, rangeUtc, resampleFor, message, rebuildLoader, sourceBadge, loadExplorer, clearMessages } from './main.js';
+import { state, app, displayTz, rangeUtc, resampleFor, message, rebuildLoader, checkRelay, sourceBadge, loadExplorer, clearMessages } from './main.js';
 import { orderIds, csvWide, csvLong, workbook, defaultCsvStyle, csvStyle, CSV_KEY } from './export.js';
 
 const $ = id => document.getElementById(id);
@@ -756,6 +756,7 @@ function initSettings() {
       app.snapshot.key = null;
     }
     rebuildLoader();
+    await checkRelay();
     renderSnapInfo();
     label();
     setStatus('Saved.' + note + (app.settings.remember ? '' : ' Token and passphrase are kept for this browser session only.'));

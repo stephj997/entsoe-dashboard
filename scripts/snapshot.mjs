@@ -123,7 +123,7 @@ for (const area of cfg.areas) {
       const fetched = manifest.chunks[k];
       const holes = manifest.cov[k] !== undefined && now < ch.end + RECHECK_UNTIL && now - fetched > RECHECK_EVERY;
       const settled = fetched && fetched >= ch.end + SETTLED_AFTER && !holes;
-      const fresh = fetched && now - fetched < (RECENT ? 45 * 60_000 : 20 * 3600_000);
+      const fresh = fetched && now - fetched < (RECENT ? 45 * 60_000 : 150 * 60_000); // runs every 3 h: recent months are refreshed each time
       if (settled || fresh) continue;
       if (RECENT && ch.end < now - 3 * DAY) continue;
       jobs.push({ area, ds, ch, key: k, priv: privateDs.includes(ds), prio: ch.end > now - 40 * DAY ? 0 : 1 });

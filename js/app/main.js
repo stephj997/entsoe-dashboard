@@ -105,9 +105,9 @@ export function sourceBadge() {
   const snap = app.snapshot.summary();
   const parts = [];
   if (snap) parts.push(`Daily copy · ${snap.areas.length} zones${snap.encrypted ? (snap.unlocked ? ' 🔓' : ' 🔒') : ''}`);
-  parts.push(live ? 'Live ✓' : 'Live: off');
+  parts.push(app.relayBlocked ? 'Live: blocked here' : live ? 'Live ✓' : 'Live: off');
   b.textContent = parts.join(' · ');
-  b.classList.toggle('live', !!live);
+  b.classList.toggle('live', !!live && !app.relayBlocked);
   b.title = `Where data comes from. Daily copy: data GitHub downloads every night${snap?.encrypted ? (snap.unlocked ? ' (private part unlocked)' : ' (private part locked: enter the passphrase in Setup)') : ''}. Live: fetched on demand from ENTSO-E with your token${live ? '' : ' (not set up)'}.`;
 }
 
@@ -115,7 +115,28 @@ export function rebuildLoader() {
   const old = app.loader;
   app.loader = makeLoader(app.settings, app.snapshot);
   if (old) app.loader.mem = old.mem; // keep in-memory chunks
+  app.relayBlocked = false;
   sourceBadge();
+}
+
+/** Some networks (company firewalls) block the relay. Ask it once; if it doesn't answer, use the
+ * saved daily copy only, instead of waiting for every live request to time out. */
+export async function checkRelay() {
+  const url = app.settings.relayUrl;
+  if (!app.loader?.client || !url) return true;
+  try {
+    const r = await fetch(url.replace(/\/+$/, '') + '/health', { signal: AbortSignal.timeout(6000), cache: 'no-store' });
+    if (r.ok) return true;
+  } catch { /* blocked, offline or timed out */ }
+  app.loader.client = null;
+  app.relayBlocked = true;
+  sourceBadge();
+  relayNote();
+  return false;
+}
+function relayNote() {
+  if (!app.relayBlocked) return;
+  message('info', `<b>Live data is not reachable from this network</b> (the relay ${esc(new URL(app.settings.relayUrl).host)} doesn't answer: company firewalls often block it). Showing your <b>daily copy</b>, which GitHub refreshes every 3 hours, so only the last few hours can be missing.`);
 }
 
 // ---------------- URL hash ----------------
@@ -424,6 +445,7 @@ export async function loadExplorer(explicit) {
     if (seq !== loadSeq) return;
     app.frame = frame;
     clearMessages();
+    relayNote();
     const st = app.loader.stats;
     const used = ['mem', 'cache', 'snapshot', 'live'].map(k => [k, st[k] - before[k]]).filter(([, n]) => n > 0);
     const tech = `${dsIds.length} dataset(s), ${frame.cols.size} series. Chunks from ${used.map(([k, n]) => `${k === 'mem' ? 'memory' : k}: ${n}`).join(', ') || '–'}.`;
@@ -954,6 +976,7 @@ async function boot() {
   await app.snapshot.init();
   if (app.settings.passphrase) await app.snapshot.unlock(app.settings.passphrase);
   rebuildLoader();
+  await checkRelay();
   views.init();
   initPeriods();
   document.querySelectorAll('select').forEach(sel => enhanceSelect(sel, { flags: sel.id === 'zone' }));

@@ -43,11 +43,13 @@ export class Loader {
     // The API is asked only for chunks we have no copy of, or for out-of-date ones when the
     // person presses Update (this.refresh) or picked "Live only": saved copies are used as they are.
     const update = this.refresh || this.mode === 'live';
-    const m = this.mem.get(key);
+    // a chunk saved by a request that failed (no series, only warnings) is no data at all: skip it
+    const ok = e => e && !(e.series?.length === 0 && e.warnings?.length);
+    const m0 = this.mem.get(key); const m = ok(m0) ? m0 : null;
     if (m && (this.fresh(m, chunk) || !live || !update)) { this.stats.mem++; return m; }
 
     if (this.store && this.mode !== 'live') {
-      const c = await this.store.get(key).catch(() => null);
+      const c0 = await this.store.get(key).catch(() => null); const c = ok(c0) ? c0 : null;
       if (c && (this.fresh(c, chunk) || !live || !update)) { this.mem.set(key, c); this.stats.cache++; return c; }
     }
     if (this.snapshot && this.mode !== 'live' && this.snapshot.has(key)) {
@@ -80,6 +82,20 @@ export class Loader {
         return { ...stale, warnings: [...(stale.warnings || []), `${dsId} ${chunk.id}: live update failed (${e.message}); showing data fetched ${new Date(stale.fetched).toISOString().slice(0, 16).replace('T', ' ')} UTC`] };
       }
       throw e;
+    }
+    if (data.incomplete) {
+      // some requests got no answer: a saved copy with more series beats a half-empty fresh one, and the
+      // half-empty one is not kept (it would hide the saved copy next time)
+      const stale = m
+        ?? (this.store ? await this.store.get(key).catch(() => null) : null)
+        ?? (this.snapshot?.has(key) ? await this.snapshot.get(key).catch(() => null) : null);
+      if (stale && (stale.series?.length ?? 0) >= data.series.length) {
+        this.stats.stale = (this.stats.stale || 0) + 1;
+        return { ...stale, warnings: [...(stale.warnings || []), `${dsId} ${chunk.id}: live update incomplete; showing data fetched ${new Date(stale.fetched).toISOString().slice(0, 16).replace('T', ' ')} UTC`] };
+      }
+      this.stats.live++;
+      this.mem.set(key, data);
+      return data;
     }
     this.stats.live++;
     this.mem.set(key, data);

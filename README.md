@@ -102,6 +102,11 @@ copy that GitHub downloads for it every night, and gets anything newer live thro
    in by itself; just paste your token. It listens on 127.0.0.1 only. Behind a company proxy, start it with
    `NODE_USE_ENV_PROXY=1 npm start` (Node 22.21+/24, uses `HTTPS_PROXY`).
 
+If the relay can't be reached (company networks often block `*.workers.dev`), the page notices it at start
+(`/health`, 6 s), says so once and works from the daily copy only; the badge reads *Live: blocked here*. The 3-hourly
+runs refresh the recent months of the copy each time, so at most a few hours are missing. A live request that gets no
+answer never replaces saved data: the saved copy is shown instead.
+
 Loaded chunks (dataset × zone × month) are cached in the browser (IndexedDB). Settled months are reused;
 recent ones are refreshed.
 

@@ -291,6 +291,7 @@ export async function fetchChunk(client, dsId, area, chunk) {
   const ds = DATASETS[dsId];
   const map = new Map();
   const warnings = [];
+  const failed = []; // requests that got no answer (relay blocked, ENTSO-E down): the data is unknown, not empty
   const reqs = ds.requests(area, chunk);
   await Promise.all(reqs.map(async req => {
     req.area = area;
@@ -301,8 +302,10 @@ export async function fetchChunk(client, dsId, area, chunk) {
       if (e instanceof EntsoeError && (e.status === 401 || e.status === 403)) throw e;
       if (!ds.perBorder && !(e instanceof EntsoeError)) throw e;
       warnings.push(`${req.tag ?? dsId}: ${e.message}`);
+      if (!(e instanceof EntsoeError) || e.retryable || e.status >= 500 || e.status === 429) failed.push(e);
       if (!ds.perBorder && reqs.length === 1) throw e;
     }
   }));
-  return { v: 1, ds: dsId, area, chunk, fetched: Date.now(), series: [...map.values()], warnings };
+  if (failed.length && !map.size) throw failed[0];
+  return { v: 1, ds: dsId, area, chunk, fetched: Date.now(), series: [...map.values()], warnings, ...(failed.length ? { incomplete: true } : {}) };
 }
