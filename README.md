@@ -1,6 +1,6 @@
-# Wattlas
+# ENTSO-e Data Explorer
 
-<img src="img/logo.svg" width="72" alt="Wattlas logo">
+<img src="img/logo.svg" width="72" alt="ENTSO-e Data Explorer logo">
 
 Europe's electricity, hour by hour: an atlas of prices, generation, demand and cross-border flows from the ENTSO-E Transparency Platform.
 
@@ -66,7 +66,11 @@ copy that GitHub downloads for it every night; no Cloudflare or other relay is i
 
    Everything lives on the `snapshot-data` branch, force-pushed each run, so the repository history doesn't grow.
    A run can also be started by hand: *Actions → Snapshot data & deploy site → Run workflow*.
-2. **Optional: live data from your own computer.** `npm start` (Node 18+) serves the dashboard at
+2. **Live data in the browser, through the Cloudflare relay.** The ENTSO-E API sends no CORS headers, so the
+   site sends live requests (with each visitor's own token, never stored) through a small Cloudflare Worker
+   (`worker/worker.js`, deployed automatically on every push through Cloudflare Workers Builds using the root
+   `wrangler.toml`: don't remove that file). It is filled in by default in **Setup**.
+3. **Optional: live data from your own computer.** `npm start` (Node 18+) serves the dashboard at
    `http://localhost:8787` and relays its live requests from your computer straight to ENTSO-E
    (`scripts/local-relay.mjs`, no dependencies). Page and relay share one origin, so **Setup** fills the relay URL
    in by itself; just paste your token. It listens on 127.0.0.1 only. Behind a company proxy, start it with

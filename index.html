@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wattlas · Europe's electricity, hour by hour</title>
+  <title>ENTSO-e Data Explorer · Europe's electricity, hour by hour</title>
   <link rel="icon" type="image/svg+xml" href="img/logo.svg">
   <link rel="apple-touch-icon" href="img/logo.svg">
   <script>try { document.documentElement.dataset.theme = localStorage.getItem('entsoe-theme') || 'dark'; } catch (e) {}</script>
@@ -15,7 +15,7 @@
 <body>
   <header class="topbar">
     <button class="sb-collapse" id="sidebarCollapse" aria-controls="sidebar" aria-pressed="false" title="Pin the side panel open"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/><path class="sb-arrow" d="M15.5 10l-2 2 2 2"/></svg></button>
-    <div class="brand"><img class="logo" src="img/logo.svg" alt="" width="34" height="34"><span class="brand-text"><b>Wattlas</b><small>Europe's electricity, hour by hour</small></span></div>
+    <div class="brand"><img class="logo" src="img/logo.svg" alt="" width="34" height="34"><span class="brand-text"><b>ENTSO-e Data Explorer</b><small>Europe's electricity, hour by hour</small></span></div>
     <nav class="tabs" id="tabs">
       <button data-tab="explorer" class="active">Explorer</button>
       <button data-tab="compare">Compare zones</button>
@@ -323,9 +323,9 @@
             </select></div>
             <label class="toggle-row"><input type="checkbox" id="remember"> <span>Remember on this device <small>stored in this browser only</small></span></label>
             <details class="advanced" id="setupAdvanced">
-              <summary>Advanced: live data with your own ENTSO-E token</summary>
-              <p class="card-sub">Not needed for normal use: the site reads the copy GitHub downloads every night. For live data, run <code>npm start</code> in the project folder on your own computer and open <a href="http://localhost:8787" target="_blank" rel="noopener">http://localhost:8787</a>: the relay URL fills itself in, then paste your ENTSO-E token and click <b>Test connection</b>.</p>
-              <div class="field"><label for="relayUrl">Relay URL</label><input id="relayUrl" placeholder="http://localhost:8787 (npm start on your computer)"></div>
+              <summary>Live data with your own ENTSO-E token</summary>
+              <p class="card-sub">The site reads the copy GitHub downloads every night. For the very latest hours, or zones and years not in that copy, paste your ENTSO-E token: requests go through your Cloudflare relay (already filled in) and fall back to the nightly copy if ENTSO-E is slow. Alternative: run <code>npm start</code> in the project folder on your computer and open <a href="http://localhost:8787" target="_blank" rel="noopener">http://localhost:8787</a>.</p>
+              <div class="field"><label for="relayUrl">Relay URL</label><input id="relayUrl" placeholder="https://entsoe-relay.stefano-jiang97.workers.dev"></div>
               <div class="field"><label for="token">ENTSO-E API token</label><input id="token" type="password" autocomplete="off" placeholder="paste your security token"></div>
               <div class="btnrow">
                 <button id="testConn" class="btn vbtn">Test connection</button>

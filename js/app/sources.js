@@ -101,14 +101,16 @@ export class Snapshot {
 const LS = 'entsoe-explorer-settings';
 // Served by scripts/local-relay.mjs (npm start)? Then the page's own server is the relay.
 const LOCAL_SERVER = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port === (globalThis.ENTSOE_LOCAL_PORT || '8787');
-export const DEFAULT_RELAY = LOCAL_SERVER ? location.origin : ''; // no hosted relay: the site reads the nightly copy
+// The hosted relay (Cloudflare Worker) gives live data in the browser; npm start serves a local one instead.
+export const HOSTED_RELAY = 'https://entsoe-relay.stefano-jiang97.workers.dev';
+export const DEFAULT_RELAY = LOCAL_SERVER ? location.origin : HOSTED_RELAY;
 export function loadSettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(LS) || '{}'); } catch { /* ignore */ }
   try { if (!s.token) s.token = sessionStorage.getItem(LS + '-token') || ''; } catch { /* ignore */ }
   try { if (!s.passphrase) s.passphrase = sessionStorage.getItem(LS + '-pass') || ''; } catch { /* ignore */ }
   const out = { relayUrl: '', token: '', passphrase: '', remember: false, mode: 'auto', ...s };
-  if (!out.relayUrl || /workers\.dev/.test(out.relayUrl)) out.relayUrl = DEFAULT_RELAY; // the old Cloudflare relay is gone
+  if (!out.relayUrl || (LOCAL_SERVER && out.relayUrl === HOSTED_RELAY)) out.relayUrl = DEFAULT_RELAY;
   return out;
 }
 export function saveSettings(s) {
