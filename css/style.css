@@ -1007,7 +1007,10 @@ body.fresh .hero > *, body.fresh .chartbox, body.fresh .hud-card, body.fresh .st
 .flow-export .vb-export { margin-left: auto; }
 .flow-export .dd:has(#csvFmt) { width: 220px; }
 .flow-export .dd-btn { min-height: 34px; padding: 5px 10px; font-size: 12.5px; }
-body[data-step="1"] #chartsHead, body[data-step="3"] #chartsHead { display: none !important; }
+body[data-step="3"] #chartsHead { display: none !important; }
+/* step 1 (Balance alone): keep the options (group fuels, imports in mix…), not the chart chips */
+body[data-step="1"] #chartsHead .ch-title, body[data-step="1"] #panelChips { display: none !important; }
+body[data-step="1"] #chartsHead .toolbar { justify-content: flex-end; }
 @media (max-width: 900px) {
   .flow-bar { margin-bottom: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); }
   .flow-steps button span { display: none; }
