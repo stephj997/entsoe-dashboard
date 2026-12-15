@@ -109,7 +109,7 @@ function compact(data) {
   };
 }
 
-const client = new EntsoeClient(directTransport(token), { concurrency: 8, perMinute: 350 });
+const client = new EntsoeClient(directTransport(token), { concurrency: 16, perMinute: 350 }) // ENTSO-E allows 400/min; answers are slow, so more in flight;
 const now = Date.now();
 const [fy, fm] = cfg.from.split('-').map(Number);
 const from = Date.UTC(fy, fm - 1, 1);
@@ -167,7 +167,7 @@ async function worker() {
     }
   }
 }
-await Promise.all(Array.from({ length: 6 }, worker));
+await Promise.all(Array.from({ length: 12 }, worker));
 
 // Housekeeping: remove chunks of datasets no longer configured, and entries whose file is gone.
 const allowed = new Set([...openDs, ...privateDs]);

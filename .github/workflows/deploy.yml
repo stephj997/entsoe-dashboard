@@ -48,7 +48,7 @@ jobs:
     needs: when
     if: needs.when.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 360  # GitHub's maximum; the download stops itself well before (see SNAPSHOT_MINUTES)
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -87,6 +87,8 @@ jobs:
         env:
           ENTSOE_API_KEY: ${{ secrets.ENTSOE_API_KEY }}
           SNAPSHOT_PASSPHRASE: ${{ secrets.SNAPSHOT_PASSPHRASE }}
+          # long runs while history is missing (they end early once it is complete); saved and published at the end
+          SNAPSHOT_MINUTES: '300'
         run: node scripts/snapshot.mjs
 
       - name: Save snapshot data (orphan branch, no history growth)
