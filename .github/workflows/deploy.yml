@@ -96,10 +96,21 @@ jobs:
           if [ -f data/manifest.json ]; then
             cd data
             git init -q
-            git checkout -q -b snapshot-data
+            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+            # what GitHub already has (its latest version only): unchanged files are then not uploaded again
+            git fetch -q --depth 1 origin "+refs/heads/snapshot-data:refs/remotes/origin/snapshot-data" || true
+            # one new version with no history: the previous one is replaced, so old copies don't pile up
+            git symbolic-ref HEAD refs/heads/snapshot-data
             git add -A
             git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Data snapshot $(date -u +%FT%TZ)"
-            git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" snapshot-data
+            if ! git push -f --progress origin snapshot-data 2>&1 | grep -E "Total|error|rejected"; then :; fi
+            # if that upload didn't go through, send everything the simple way
+            if [ "$(git ls-remote origin refs/heads/snapshot-data | cut -f1)" != "$(git rev-parse HEAD)" ]; then
+              echo "retrying with a full upload"
+              rm -rf .git && git init -q && git checkout -q -b snapshot-data && git add -A
+              git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Data snapshot $(date -u +%FT%TZ)"
+              git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" snapshot-data
+            fi
             rm -rf .git
           fi
 
