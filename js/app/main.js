@@ -21,7 +21,7 @@ const iso = d => d.toISOString().slice(0, 10);
 const addDays = (s, k) => iso(new Date(Date.parse(s) + k * DAY));
 
 export const state = {
-  zone: 'DE_LU',
+  zone: 'IT', // the zone shown when the dashboard opens without a link to another one
   from: addDays(iso(today), -14),
   to: addDays(iso(today), -1),
   res: 'hour',
