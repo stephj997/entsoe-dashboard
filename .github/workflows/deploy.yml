@@ -1,8 +1,7 @@
 name: Snapshot data & deploy site
 
 on:
-  push:
-    branches: [main]
+  # code changes are published by deploy-site.yml; this workflow downloads data
   schedule:
     # every day at 00:00 Italian time: GitHub schedules in UTC, so both candidates are listed
     # and the "when" job below keeps the one that is local midnight (summer or winter time)
@@ -82,7 +81,7 @@ jobs:
 
       - name: Download new data from ENTSO-E
         id: snap
-        # code pushes only republish the site (fast); data is downloaded by the nightly run or a manual run
+        # data is downloaded by the nightly run, the catch-up runs or a manual run
         if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.fetch)
         env:
           ENTSOE_API_KEY: ${{ secrets.ENTSOE_API_KEY }}
@@ -104,9 +103,15 @@ jobs:
             rm -rf .git
           fi
 
+      - name: Use the newest code (it may have changed during a long download)
+        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
+        run: |
+          git fetch -q --depth 1 origin main
+          git checkout -q FETCH_HEAD -- .
+          git log -1 --format='publishing code at %h: %s' FETCH_HEAD
       - name: Make browsers download the new version of every file
         if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
-        run: node scripts/stamp-version.mjs "${GITHUB_SHA::10}"
+        run: node scripts/stamp-version.mjs "$(git rev-parse --short=10 FETCH_HEAD)"
       - uses: actions/configure-pages@v5
         if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
       - uses: actions/upload-pages-artifact@v3
