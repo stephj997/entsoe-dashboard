@@ -12,7 +12,18 @@
     "IT_SICI",
     "IT_SARD",
     "ES",
-    "NL"
+    "NL",
+    "DK_1",
+    "DK_2",
+    "NO_1",
+    "NO_2",
+    "NO_3",
+    "NO_4",
+    "NO_5",
+    "SE_1",
+    "SE_2",
+    "SE_3",
+    "SE_4"
   ],
   "datasets": [
     "flows",

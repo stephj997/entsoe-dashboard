@@ -1,10 +1,11 @@
 // Anomaly finder: hours where a measure crosses a threshold (a value or a percentile of the period),
 // filtered by hour of day and type of day, grouped into events of consecutive hours.
 import { esc } from './format.js';
+import { PSR } from '../core/psr.js';
 
 const DAY = 86400000;
 /** The measures one can search, built from the period's resampled table R. */
-export const MEASURES = [
+const BASE = [
   { id: 'load', label: 'Demand (load)', get: R => R.cols.load },
   { id: 'gen', label: 'Generation (total)', get: R => R.cols['gen:total'] },
   { id: 'gap', label: 'Shortfall: demand − generation', get: R => diff(R.cols.load, R.cols['gen:total'], 'Shortfall (demand − generation)') },
@@ -13,6 +14,32 @@ export const MEASURES = [
   { id: 'price', label: 'Day-ahead price', get: R => R.cols.price },
   { id: 'imp', label: 'Net import (all borders)', get: R => R.cols['netflow:total'] },
 ];
+// Generation by type: the same items as the Balance (generation mix) chart.
+const MAIN_TYPES = [
+  { id: 'g:solar', label: 'Solar', psr: ['B16'] },
+  { id: 'g:wind', label: 'Wind (onshore + offshore)', psr: ['B19', 'B18'] },
+  { id: 'g:hydro', label: 'Hydro (run-of-river + reservoir + pumped storage)', psr: ['B11', 'B12', 'B10'] },
+  { id: 'g:nuclear', label: 'Nuclear', psr: ['B14'] },
+  { id: 'g:other', label: 'Other', psr: ['B20'] },
+];
+const MORE_TYPES = Object.entries(PSR).filter(([code]) => !['B16', 'B14', 'B20'].includes(code)) // already in the main five
+  .sort((a, b) => a[1].order - b[1].order)
+  .map(([code, p]) => ({ id: `g:${code}`, label: p.name, psr: [code] }));
+const typeMeasure = m => ({ ...m, get: R => sumOf(R, m.psr.map(c => `gen:${c}`), m.label) });
+export const MEASURES = [...BASE, ...MAIN_TYPES.map(typeMeasure), ...MORE_TYPES.map(typeMeasure)];
+const GROUPS = [['Balance', BASE], ['Generation by type', MAIN_TYPES], ['More production types', MORE_TYPES]];
+
+function sumOf(R, ids, label) {
+  const cols = ids.map(id => R.cols[id]).filter(Boolean);
+  if (!cols.length) return null;
+  if (cols.length === 1) return { ...cols[0], label };
+  const values = cols[0].values.map((_, i) => {
+    let s = 0; let any = false;
+    for (const c of cols) { const x = c.values[i]; if (Number.isFinite(x)) { s += x; any = true; } }
+    return any ? s : NaN;
+  });
+  return { label, unit: cols[0].unit, values };
+}
 function diff(a, b, label) {
   if (!a || !b) return null;
   return { label, unit: a.unit, values: a.values.map((x, i) => (Number.isFinite(x) && Number.isFinite(b.values[i]) ? x - b.values[i] : NaN)) };
@@ -32,7 +59,11 @@ function percentile(values, p) {
 export function findAnomalies(R, q) {
   const M = MEASURES.find(m => m.id === q.measure);
   const col = M?.get(R);
-  if (!col) return { error: `No data for "${M?.label ?? q.measure}" in this view: turn on the chart that shows it, or pick another period or zone.` };
+  if (!col) {
+    return { error: String(q.measure).startsWith('g:')
+      ? `No "${M?.label}" production in this zone and period (no such plants, or ENTSO-E published none).`
+      : `No data for "${M?.label ?? q.measure}" in this view: turn on the chart that shows it, or pick another period or zone.` };
+  }
   const v = col.values; const sign = q.dir === 'below' ? -1 : 1;
   const limit = q.kind === 'pct' ? percentile(v, q.dir === 'below' ? 100 - q.thr : q.thr) : q.thr;
   if (!Number.isFinite(limit)) return { error: 'Enter a threshold.' };
@@ -65,7 +96,7 @@ export function initAnomalyPanel({ btn, panel, getR, jump, csv }) {
   panel.innerHTML = `
     <div class="an-head"><b>Find anomalies</b><span class="an-sub">hours where a measure crosses a threshold · click a result to see it in every chart</span><button type="button" class="an-x" aria-label="Close">✕</button></div>
     <div class="an-form">
-      <label>Measure<select data-k="measure">${MEASURES.map(m => `<option value="${m.id}">${esc(m.label)}</option>`).join('')}</select></label>
+      <label>Measure<select data-k="measure">${GROUPS.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(m => `<option value="${m.id}">${esc(m.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label>Condition<select data-k="dir"><option value="above">is above</option><option value="below">is below</option></select></label>
       <label>Threshold<span class="an-thr"><input data-k="thr" type="number" step="any"><select data-k="kind"><option value="pct">percentile of the period</option><option value="value">value (in the chart's unit)</option></select></span></label>
       <label class="an-hours">Hours of the day<span><input data-k="h0" type="number" min="0" max="23"> to <input data-k="h1" type="number" min="0" max="23"></span></label>

@@ -109,7 +109,7 @@ function compact(data) {
   };
 }
 
-const client = new EntsoeClient(directTransport(token), { concurrency: 6, perMinute: 350 });
+const client = new EntsoeClient(directTransport(token), { concurrency: 8, perMinute: 350 });
 const now = Date.now();
 const [fy, fm] = cfg.from.split('-').map(Number);
 const from = Date.UTC(fy, fm - 1, 1);
@@ -167,7 +167,7 @@ async function worker() {
     }
   }
 }
-await Promise.all(Array.from({ length: 4 }, worker));
+await Promise.all(Array.from({ length: 6 }, worker));
 
 // Housekeeping: remove chunks of datasets no longer configured, and entries whose file is gone.
 const allowed = new Set([...openDs, ...privateDs]);
@@ -211,6 +211,11 @@ manifest.licence = 'Open chunks: ENTSO-E Transparency Platform data on the List 
 await mkdir('data', { recursive: true });
 await writeFile(manifestPath, JSON.stringify(manifest));
 console.log(`done: ${ok} fetched, ${failed} failed, ${client.requestCount} requests${stopped ? ', stopped at time budget (continues next run)' : ''}`);
+// For the workflow: catch-up runs only publish when something new arrived.
+if (process.env.GITHUB_OUTPUT) {
+  const { appendFile } = await import('node:fs/promises');
+  await appendFile(process.env.GITHUB_OUTPUT, `fetched=${ok}\nbacklog=${stopped || queue.length ? 'yes' : 'no'}\n`);
+}
 
 // sanity: files round-trip
 if (ok) {

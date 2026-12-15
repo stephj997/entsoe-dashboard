@@ -8,6 +8,9 @@ on:
     # and the "when" job below keeps the one that is local midnight (summer or winter time)
     - cron: '0 22 * * *'
     - cron: '0 23 * * *'
+    # catch-up runs every 3 hours while the history is still being filled in: they publish
+    # only when new data arrived, so once the backlog is done they finish in a minute
+    - cron: '30 */3 * * *'
   workflow_dispatch:
     inputs:
       fetch:
@@ -37,6 +40,7 @@ jobs:
           if [ "${{ github.event_name }}" != "schedule" ]; then echo run=true
           elif [ "${{ github.event.schedule }}" = "0 22 * * *" ] && [ "$off" = "+0200" ]; then echo run=true
           elif [ "${{ github.event.schedule }}" = "0 23 * * *" ] && [ "$off" = "+0100" ]; then echo run=true
+          elif [ "${{ github.event.schedule }}" = "30 */3 * * *" ]; then echo run=true
           else echo run=false; fi >> "$GITHUB_OUTPUT"
           echo "event ${{ github.event_name }} '${{ github.event.schedule }}', Rome offset $off"
 
@@ -77,6 +81,7 @@ jobs:
           fi
 
       - name: Download new data from ENTSO-E
+        id: snap
         # code pushes only republish the site (fast); data is downloaded by the nightly run or a manual run
         if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.fetch)
         env:
@@ -85,6 +90,7 @@ jobs:
         run: node scripts/snapshot.mjs
 
       - name: Save snapshot data (orphan branch, no history growth)
+        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
         run: |
           if [ -f data/manifest.json ]; then
             cd data
@@ -97,10 +103,13 @@ jobs:
           fi
 
       - uses: actions/configure-pages@v5
+        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
       - uses: actions/upload-pages-artifact@v3
+        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
         with:
           path: .
       - name: Wait until GitHub lists the uploaded site package
+        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -112,4 +121,5 @@ jobs:
           echo "::warning::artifact still not listed after 5 minutes; trying to deploy anyway"
 
       - id: deployment
+        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
         uses: actions/deploy-pages@v4

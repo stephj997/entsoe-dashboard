@@ -12,29 +12,27 @@ const COARSE = new Set(['day', 'week', 'month', 'year']);
 // ---------- panel catalogue ----------
 // `help` explains each panel in plain words; `color` is its accent in the UI.
 export const PANELS = [
-  { id: 'balance', title: 'Demand vs supply', color: '#ef6b5b', datasets: () => ['load', 'gen'], on: false,
-    help: 'Demand (what was consumed) against the electricity produced inside the zone. Red band: demand above domestic production, covered by imports. Green band: production above demand, exported.' },
-  { id: 'gen', title: 'Generation mix', color: '#e8892b', datasets: o => ['gen', 'load', ...(o.imports ? [o.sched ? 'sched' : 'flows'] : [])], on: true,
-    help: 'Which power plants produced the electricity, stacked by type (gas, nuclear, wind, solar…). The black line is total demand: any gap is filled by imports.' },
-  { id: 'price', title: 'Day-ahead price', color: '#7c8cff', datasets: () => ['price'], on: true,
+  { id: 'gen', title: 'Balance', ref: 'Actual Generation per Production Type [16.1.B&C] · Actual Total Load [6.1.A] · Physical Flows [12.1.G]', color: '#e8892b', datasets: o => ['gen', 'load', ...(o.imports ? [o.sched ? 'sched' : 'flows'] : [])], on: true,
+    help: 'Supply and demand hour by hour: which power plants produced the electricity, stacked by type (gas, nuclear, wind, solar…), plus net imports in grey. The black line is total demand: where it rises above the plants, imports cover the gap; where plants exceed it, the zone exports.' },
+  { id: 'price', title: 'Day-ahead price', ref: 'Energy Prices [12.1.D]', color: '#7c8cff', datasets: () => ['price'], on: true,
     help: 'The wholesale price set each day for every hour of the next day, in euros per megawatt-hour. Prices can go below zero when there is more sun or wind than the grid needs.' },
-  { id: 'border', title: 'Cross-border net imports', color: '#257de0', datasets: o => [o.sched ? 'sched' : 'flows'], on: true,
+  { id: 'border', title: 'Cross-border net imports', ref: 'Physical Flows [12.1.G] / Commercial Schedules [12.1.F]', color: '#257de0', datasets: o => [o.sched ? 'sched' : 'flows'], on: true,
     help: 'Electricity flowing in from (above zero) or out to (below zero) each neighbouring zone through the interconnectors.' },
-  { id: 'load', title: 'Load and residual load', color: '#c9cdd8', datasets: () => ['load', 'gen'], on: true,
+  { id: 'load', title: 'Load and residual load', ref: 'Actual Total Load [6.1.A] · Day-ahead Total Load Forecast [6.1.B]', color: '#c9cdd8', datasets: () => ['load', 'gen'], on: true,
     help: 'Load is how much electricity was consumed. Residual load is what is left after wind and solar: the part that other plants or imports must cover.' },
-  { id: 'vres', title: 'Wind and solar', color: '#16a085', datasets: o => ['gen', ...(o.fcst ? ['wsf'] : [])], on: true,
+  { id: 'vres', title: 'Wind and solar', ref: 'Actual Generation per Production Type [16.1.B&C] · Generation Forecasts for Wind and Solar [14.1.D]', color: '#16a085', datasets: o => ['gen', ...(o.fcst ? ['wsf'] : [])], on: true,
     help: 'Actual wind and solar production (solid) compared with what was forecast the day before (dashed).' },
-  { id: 'cf', title: 'Capacity factors', color: '#2f7d32', datasets: () => ['gen', 'cap'], on: false,
+  { id: 'cf', title: 'Capacity factors', ref: 'Installed Generation Capacity Aggregated [14.1.A] · Actual Generation per Production Type [16.1.B&C]', color: '#2f7d32', datasets: () => ['gen', 'cap'], on: false,
     help: 'How hard wind and solar plants worked, as a % of what they could produce at full power. Very low values for days in a row are a "dunkelflaute".' },
-  { id: 'netpos', title: 'Net position (day-ahead)', color: '#6a4ce2', datasets: () => ['netpos'], on: false,
+  { id: 'netpos', title: 'Net position (day-ahead)', ref: 'Implicit Allocations Net Positions [12.1.E]', color: '#6a4ce2', datasets: () => ['netpos'], on: false,
     help: 'Whether the zone planned to be a net exporter (above zero) or importer (below zero) in the day-ahead market.' },
-  { id: 'err', title: 'Forecast errors', color: '#8a5a00', datasets: () => ['load', 'gen', 'wsf'], on: false,
+  { id: 'err', title: 'Forecast errors', ref: 'Actual Total Load [6.1.A] vs Forecast [6.1.B] · Wind and Solar Generation [16.1.B&C] vs Forecast [14.1.D]', color: '#8a5a00', datasets: () => ['load', 'gen', 'wsf'], on: false,
     help: 'Actual value minus the day-ahead forecast, for demand, wind and solar. Big errors must be balanced at short notice.' },
-  { id: 'hydro', title: 'Hydro reservoir filling', color: '#1f5fa8', datasets: () => ['hydro'], on: false,
+  { id: 'hydro', title: 'Hydro reservoir filling', ref: 'Aggregated Filling Rate of Water Reservoirs and Hydro Storage Plants [16.1.D]', color: '#1f5fa8', datasets: () => ['hydro'], on: false,
     help: 'Energy stored as water in hydro reservoirs, reported weekly.' },
-  { id: 'imb', title: 'Imbalance prices', color: '#ec4647', datasets: () => ['imb'], on: false,
+  { id: 'imb', title: 'Imbalance prices', ref: 'Imbalance Prices [17.1.G]', color: '#ec4647', datasets: () => ['imb'], on: false,
     help: 'The price paid by market players who produced or consumed more or less than they announced. Spikes show stress in real time.' },
-  { id: 'imbvol', title: 'Imbalance volume', color: '#9b59b6', datasets: () => ['imbvol'], on: false,
+  { id: 'imbvol', title: 'Imbalance volume', ref: 'Total Imbalance Volumes [17.1.H]', color: '#9b59b6', datasets: () => ['imbvol'], on: false,
     help: 'How much the grid as a whole was out of balance (surplus above zero, deficit below) and had to be corrected by the grid operator.' },
 ];
 
@@ -382,4 +380,49 @@ export function buildPanel(panelId, R, frame, opts) {
     }
     default: return null;
   }
+}
+
+// ---- legend filter: click = show only that item, Ctrl/Cmd/Shift+click = add or remove items,
+// any click outside the chart = everything back ----
+let modKey = false;
+const legendCharts = new Set();
+if (typeof document !== 'undefined') {
+  document.addEventListener('mousedown', e => {
+    modKey = e.ctrlKey || e.metaKey || e.shiftKey;
+    for (const c of legendCharts) {
+      if (c.isDisposed?.()) { legendCharts.delete(c); continue; }
+      if (c.__legendOnly && !c.getDom().contains(e.target)) resetLegend(c);
+    }
+  }, true);
+}
+function legendNames(chart) {
+  const o = chart.getOption();
+  return [...new Set((o.series || []).map(s => s.name).filter(Boolean))];
+}
+function applyLegend(chart, only) {
+  const selected = {};
+  for (const n of legendNames(chart)) selected[n] = !only || only.has(n);
+  chart.__legendOnly = only && only.size ? only : null;
+  chart.setOption({ legend: { selected } });
+  document.dispatchEvent(new CustomEvent('legendfilter')); // a pinned values box refreshes
+}
+function resetLegend(chart) { applyLegend(chart, null); }
+
+export function legendFilter(chart) {
+  legendCharts.add(chart);
+  // Mac: Ctrl+click opens the context menu; keep it off the chart
+  chart.getDom().addEventListener('contextmenu', e => { if (e.ctrlKey) e.preventDefault(); });
+  chart.on('legendselectchanged', e => {
+    const name = e.name;
+    const cur = chart.__legendOnly ? new Set(chart.__legendOnly) : null;
+    let only;
+    if (modKey) {
+      only = cur ?? new Set();
+      if (only.has(name)) only.delete(name); else only.add(name);
+    } else {
+      // plain click: just this item; clicking the single shown item again shows everything
+      only = cur && cur.size === 1 && cur.has(name) ? null : new Set([name]);
+    }
+    applyLegend(chart, only && only.size ? only : null);
+  });
 }

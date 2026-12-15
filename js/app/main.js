@@ -2,7 +2,7 @@ import { AREAS, AREA_BY_KEY } from '../core/areas.js';
 import { DATASETS } from '../core/datasets.js';
 import { resample } from '../core/frame.js';
 import { localToUtc, tzOffset, DAY, fmtLocal, fmtRange } from '../core/time.js';
-import { PANELS, buildPanel, setPinned, isCompact, baseOption } from './charts.js';
+import { PANELS, buildPanel, setPinned, isCompact, baseOption, legendFilter } from './charts.js';
 import { renderHero } from './hero.js';
 import { orderIds, csvWide, csvRows, csvStyle, CSV_KEY } from './export.js';
 import { initAnomalyPanel } from './anomaly.js';
@@ -38,7 +38,7 @@ export const app = {
   frame: null, // currently loaded explorer frame
   charts: [],
   map: null, // 3D map (three.js), created on first render
-  step: 1, // workflow: 1 demand vs supply only, 2 the other charts around the chosen moment, 3 export
+  step: 1, // workflow: 1 Balance (generation mix) only, 2 more details around the chosen moment, 3 export
   moment: null, // the hour picked in step 1 (pinned)
   exportOff: new Set(), // charts left out of the step 3 export
 };
@@ -358,17 +358,18 @@ function changed(needsData) {
 }
 
 // ---------------- explorer ----------------
+const TOP = 'gen'; // the Balance chart: alone in step 1, on top in steps 2 and 3
 export function neededDatasets() {
   const ds = new Set();
   for (const p of PANELS) if (state.panels.has(p.id)) p.datasets(state.opts).forEach(d => ds.add(d));
-  ds.add('load'); ds.add('gen'); // step 1 of the workflow: demand vs supply
+  PANELS.find(p => p.id === TOP).datasets(state.opts).forEach(d => ds.add(d)); // step 1 of the workflow: Balance
   if (state.tab === 'events' || state.tab === 'stats') ['gen', 'load', 'price', 'cap', 'flows'].forEach(d => ds.add(d));
   return [...ds];
 }
 
 function initPanels() {
   const box = $('panelChips');
-  box.innerHTML = PANELS.filter(p => p.id !== 'balance').map(p => `<button class="chip" data-p="${p.id}">${p.title}</button>`).join('') +
+  box.innerHTML = PANELS.filter(p => p.id !== TOP).map(p => `<button class="chip" data-p="${p.id}">${p.title}</button>`).join('') +
     '<button class="chip" id="resetZoom" title="Reset zoom">⟲ Reset zoom</button>';
   box.querySelectorAll('[data-p]').forEach(b => {
     b.onclick = () => {
@@ -495,19 +496,19 @@ function renderExplorer() {
   const built = [];
   document.body.dataset.step = app.step;
   for (const p of PANELS) {
-    // step 1: demand vs supply alone; then it stays on top of the charts chosen with the chips
-    if (p.id === 'balance' || app.step === 1 || !state.panels.has(p.id)) continue;
+    // step 1: Balance alone; then it stays on top of the charts chosen with the chips
+    if (p.id === TOP || app.step === 1 || !state.panels.has(p.id)) continue;
     const b = buildPanel(p.id, R, frame, opts);
     built.push({ p, b });
   }
-  { const pb = PANELS.find(p => p.id === 'balance'); built.unshift({ p: pb, b: buildPanel('balance', R, frame, opts) }); }
+  { const pb = PANELS.find(p => p.id === TOP); built.unshift({ p: pb, b: buildPanel(TOP, R, frame, opts) }); }
   const lastIdx = built.map(x => !!x.b).lastIndexOf(true);
   const empty = built.filter(x => !x.b).map(x => x.p);
   const compact = isCompact();
   const win = wideMq.matches && document.body.classList.contains('app-explorer');
   built.forEach(({ p, b }, i) => {
     if (!b) return;
-    const box = el(`<div class="chartbox" data-p="${p.id}" style="--panel:${p.color}"><h4><span class="ttl">${p.title}</span><span class="help" data-help="${esc(p.help)}">?</span><span class="sub" title="${esc(b.sub)}">${esc(b.sub)}</span><span class="when">${esc(periodTxt)}</span><span class="tools"><button data-a="csv" title="Download this panel as CSV">CSV</button><button data-a="png" title="Save as image">PNG</button></span></h4><div class="chart"></div></div>`);
+    const box = el(`<div class="chartbox" data-p="${p.id}" style="--panel:${p.color}"><h4><span class="ttl">${p.title}</span>${app.step > 1 && p.ref ? `<span class="ref" title="ENTSO-E Transparency Platform table">ENTSO-E: ${esc(p.ref)}</span>` : ''}<span class="help" data-help="${esc(p.help)}">?</span><span class="sub" title="${esc(b.sub)}">${esc(b.sub)}</span><span class="when">${esc(periodTxt)}</span><span class="tools"><button data-a="csv" title="Download this panel as CSV">CSV</button><button data-a="png" title="Save as image">PNG</button></span></h4><div class="chart"></div></div>`);
     host.appendChild(box);
     const chartEl = box.querySelector('.chart');
     const extra = compact ? 40 : 0;
@@ -519,6 +520,7 @@ function renderExplorer() {
     chart.group = 'explorer';
     chart.setOption(b.option);
     chart.dispatchAction({ type: 'takeGlobalCursor', key: 'dataZoomSelect', dataZoomSelectActive: true });
+    legendFilter(chart);
     app.charts.push(chart);
     box.querySelector('[data-a=csv]').onclick = () => panelCsv(p.title, R, b.ids);
     box.querySelector('[data-a=png]').onclick = () => {
@@ -713,6 +715,7 @@ function setupPinning(R) {
     });
   }
 }
+document.addEventListener('legendfilter', () => { if (pinnedAt !== null) setTimeout(showPinned, 0); });
 function showPinned() {
   if (pinnedAt === null) return;
   // aligned panels share the same x pixel for a given time
@@ -828,7 +831,7 @@ function exportRange() {
   download(`${state.zone}_${day(R.t[rows[0]] ?? lo)}_${day(R.t[rows.at(-1)] ?? hi)}_${R.res}.csv`, csvWide([{ zone: state.zone, R, ids }], meta, csvStyle(), rows), 'text/csv;charset=utf-8');
 }
 
-// ---- the workflow: 1 demand vs supply → 2 what else happened at that moment → 3 export ----
+// ---- the workflow: 1 Balance → 2 more details at that moment → 3 export ----
 function setStep(n) {
   if (n === app.step) return;
   const rerender = (n === 1) !== (app.step === 1); // steps 2 and 3 show the same charts
@@ -846,7 +849,7 @@ function updateFlow() {
   msg.classList.toggle('facts', app.step === 2);
   const res = R.res === 'month' || R.res === 'year' ? R.res : 'hour';
   if (app.step === 1) {
-    msg.innerHTML = '<b>Look for an unusual moment</b>: demand very high, production very low, a large red or green gap. <b>Click it on the chart</b>, or let <i>Find a moment</i> / <i>Anomalies</i> find it for you.';
+    msg.innerHTML = '<b>Look for an unusual moment</b>: the demand line far above the power plants, big imports (grey), little wind or sun. <b>Click it on the chart</b>, or let <i>Find a moment</i> / <i>Anomalies</i> find it for you.';
     act.innerHTML = app.moment !== null ? `<button type="button" class="primary" data-go="2">See ${esc(fmtLocal(app.moment, res))} in detail →</button>` : '';
   } else if (app.step === 2) {
     const i = app.moment === null ? -1 : R.t.indexOf(app.moment);

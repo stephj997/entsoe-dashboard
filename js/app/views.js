@@ -6,7 +6,7 @@ import { tzOffset, fmtLocal, toPeriodString, DAY, HOUR } from '../core/time.js';
 import { computeStats, findDunkelflaute, findExtremes, findPriceRuns } from '../core/analysis.js';
 import { PALETTE, PSR } from '../core/psr.js';
 import { EntsoeClient, relayTransport } from '../core/client.js';
-import { baseOption, isCompact, INK } from './charts.js';
+import { baseOption, isCompact, INK, legendFilter } from './charts.js';
 import { alpha } from './theme.js';
 import { saveSettings, idbStore } from './sources.js';
 import { fmtNum, esc, download, loadScript } from './format.js';
@@ -348,6 +348,7 @@ function drawCompare({ zones, metric, frames, colors }) {
     const c = echarts.init(box.querySelector('.chart'));
     c.setOption(opt);
     c.dispatchAction({ type: 'takeGlobalCursor', key: 'dataZoomSelect', dataZoomSelectActive: true });
+    legendFilter(c);
     cmpCharts.push(c);
   } else {
     let lo = Infinity; let hi = -Infinity;
