@@ -74,11 +74,12 @@
         <div class="seg" id="res">
           <button data-v="15min">15 min</button><button data-v="hour">Hour</button><button data-v="day">Day</button><button data-v="week">Week</button><button data-v="month">Month</button>
         </div>
-        <label>Values in <span class="help" data-help="MW and GW measure power (how fast energy flows, like km/h). MWh, GWh and TWh measure energy (how much in total, like km). 1 GW = 1,000 MW; 1 TWh = 1,000 GWh.">?</span></label>
-        <div class="seg" id="unit">
-          <button data-v="MW">MW</button><button data-v="GW">GW</button><button data-v="MWh">MWh</button><button data-v="GWh">GWh</button><button data-v="TWh">TWh</button>
+        <label>Values in <span class="help" data-help="MW and GW measure power (how fast energy flows, like km/h). MWh, GWh and TWh measure energy (how much in total, like km). 1 GW = 1,000 MW; 1 TW = 1,000 GW; 1 TWh = 1,000 GWh. To compare with the ENTSO-E website, pick a power unit and the same detail (15 min or hour).">?</span></label>
+        <div class="unit-rows" id="unit">
+          <div class="unit-row"><span>Power</span><div class="seg"><button data-v="MW">MW</button><button data-v="GW">GW</button><button data-v="TW">TW</button></div></div>
+          <div class="unit-row"><span>Energy</span><div class="seg"><button data-v="MWh">MWh</button><button data-v="GWh">GWh</button><button data-v="TWh">TWh</button></div></div>
         </div>
-        <div class="hint">MW: power at a moment · MWh: energy over each interval</div>
+        <div class="hint">Power (MW): average over each interval, as ENTSO-E shows it · Energy (MWh): total in each interval</div>
         <label for="tz">Clock</label>
         <select id="tz">
           <option value="zone">The zone's local time</option>

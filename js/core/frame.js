@@ -108,7 +108,7 @@ export class Frame {
 }
 
 // ---- units ----
-export const POWER_UNITS = { MW: 1, GW: 1e3 };
+export const POWER_UNITS = { MW: 1, GW: 1e3, TW: 1e6 };
 export const ENERGY_UNITS = { MWh: 1, GWh: 1e3, TWh: 1e6 };
 
 export function isEnergyUnit(u) {
@@ -166,8 +166,8 @@ export function resample(frame, ids, { res = 'hour', tz = 'UTC', unit = 'MWh', l
     if (c.kind === 'power') {
       if (isEnergyUnit(unit)) { energy = true; scale = ENERGY_UNITS[unit]; u = unit; } else { scale = POWER_UNITS[unit] ?? 1; u = unit; }
     } else if (c.kind === 'capacity') {
-      scale = isEnergyUnit(unit) ? (unit === 'MWh' ? 1 : 1e3) : (POWER_UNITS[unit] ?? 1);
-      u = scale === 1 ? 'MW' : 'GW';
+      if (isEnergyUnit(unit)) { scale = unit === 'MWh' ? 1 : 1e3; u = scale === 1 ? 'MW' : 'GW'; } // capacity is always power
+      else { scale = POWER_UNITS[unit] ?? 1; u = unit in POWER_UNITS ? unit : 'MW'; }
     } else if (c.kind === 'level') {
       scale = ENERGY_UNITS[levelUnit] ?? 1; u = levelUnit;
     }

@@ -1018,3 +1018,8 @@ body[data-step="1"] #chartsHead, body[data-step="3"] #chartsHead { display: none
 
 /* ENTSO-E source table under each chart title (step 2 "More details"): full name, wrapped */
 .chartbox h4 .ref { display: block; flex-basis: 100%; order: 2; font-size: 10.5px; line-height: 1.35; font-weight: 400; color: var(--text-secondary, #8b93a7); white-space: normal; overflow: visible; margin: 2px 0 4px; }
+
+/* Values in: power and energy units on two rows */
+.unit-rows { display: grid; gap: 6px; }
+.unit-row { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; }
+.unit-row > span { font-size: 11.5px; color: var(--text-secondary); }

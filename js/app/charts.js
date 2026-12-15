@@ -7,6 +7,8 @@ import { THEME, alpha } from './theme.js';
 
 // Chart ink follows the active theme (theme.js mutates THEME in place).
 export const INK = THEME;
+// tooltips: 2 decimals (3 below 10), so values can be checked against the ENTSO-E website
+const tipDigits = v => (Math.abs(v) >= 10 ? 2 : Math.abs(v) >= 0.01 || v === 0 ? 3 : 5);
 const COARSE = new Set(['day', 'week', 'month', 'year']);
 
 // ---------- panel catalogue ----------
@@ -95,7 +97,7 @@ function tooltipFormatter(R, unitOf) {
       .filter(p => vals.length <= 6 || Math.abs(p.value[1]) >= maxAbs * 0.002) // hide zero rows in long lists
       .map(p => {
         const u = unitOf(p.seriesName);
-        return `<tr><td style="padding:0;white-space:nowrap"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${p.color};margin-right:5px"></span>${p.seriesName}</td><td style="text-align:right;padding:0 0 0 10px;white-space:nowrap;font-variant-numeric:tabular-nums">${fmtNum(p.value[1])} <span style="color:${INK.secondary}">${u}</span></td></tr>`;
+        return `<tr><td style="padding:0;white-space:nowrap"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${p.color};margin-right:5px"></span>${p.seriesName}</td><td style="text-align:right;padding:0 0 0 10px;white-space:nowrap;font-variant-numeric:tabular-nums">${fmtNum(p.value[1], tipDigits(p.value[1]))} <span style="color:${INK.secondary}">${u}</span></td></tr>`;
       });
     return `<div style="font-weight:600;margin-bottom:2px">${pinned ? '📌 ' : ''}${fmtLocal(t, R.res)}</div><table style="font-size:11px;line-height:1.3;border-collapse:collapse">${rows.join('')}</table>`;
   };

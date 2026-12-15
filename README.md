@@ -32,8 +32,9 @@ imbalance prices, with hourly detail across days, weeks or months.
   wind and solar vs forecast, capacity factors, net position, forecast errors, reservoirs, imbalance) on one
   shared time axis. Hover shows the same hour in every panel; drag on any chart to zoom all of them
   (Ctrl + wheel also zooms, the slider under the last panel pans).
-- **Units and resolution**: 15 min, hour, day, week, month; MW / GW (average power) or MWh / GWh / TWh
-  (energy per interval). Times in the zone's local time, CET/CEST or UTC (DST days handled: 23/25-hour days).
+- **Units and resolution**: 15 min, hour, day, week, month; power MW / GW / TW (average over each interval, as the
+  ENTSO-E website shows it) or energy MWh / GWh / TWh (total in each interval). Tooltips show two decimals, so values can
+  be checked against ENTSO-E (same unit, same detail, same time zone). Times in the zone's local time, CET/CEST or UTC (DST days handled: 23/25-hour days).
 - **Map** (flat, top-down, north up; dark land and thin borders, edges fading out): above the charts, the zone as a lit
   plate with a hub of light where thin glowing lines for the net flows with each neighbour meet (a comet travels in the
   flow direction; bright nodes on the neighbours), with flags. Hovering a country lights it up, runs a spark along its

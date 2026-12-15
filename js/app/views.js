@@ -571,7 +571,7 @@ function renderStats() {
   const tz = displayTz();
   const st = computeStats(f, tz);
   $('statsSub').innerHTML = `<b>${esc(areaLabel(f.area))}</b> · ${esc(shortDay(Date.parse(state.from)))} → ${esc(new Date(Date.parse(state.to)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}. The period in a few numbers.`;
-  const eu = state.unit in ENERGY_UNITS ? state.unit : (state.unit === 'GW' ? 'GWh' : 'MWh');
+  const eu = state.unit in ENERGY_UNITS ? state.unit : (state.unit === 'TW' ? 'TWh' : state.unit === 'GW' ? 'GWh' : 'MWh');
   const es = ENERGY_UNITS[eu];
   const E = v => fmtNum(v / es, eu === 'MWh' ? 0 : eu === 'GWh' ? 1 : 3);
   // tiles: step up to a bigger unit when the number would be too long to read (6,572,017 MWh → 6,572 GWh)
