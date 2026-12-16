@@ -212,12 +212,14 @@
         </header>
         <div class="vpanel">
           <div class="ctl-row">
-            <div class="field"><label>Years</label><div class="chips" id="yrYears"></div></div>
-            <label class="perwd" title="Earlier years start on the nearest day with the same weekday (at most 3 days earlier or later)"><input type="checkbox" id="yrWeekday"> Match weekdays</label>
+            <div class="field"><label for="yrRef">Reference year</label><select id="yrRef"></select></div>
+            <div class="field"><label>Compared with</label><div class="chips" id="yrYears"></div></div>
+            <label class="perwd" title="The other years start on the nearest day with the same weekday (at most 3 days earlier or later)"><input type="checkbox" id="yrWeekday"> Match weekdays</label>
             <label class="perwd" title="Gas, Coal, Wind… as in the Balance chart; untick for every ENTSO-E production type"><input type="checkbox" id="yrGroup" checked> Group fuels</label>
             <button id="yrLoad" class="primary vbtn">Compare</button>
           </div>
           <p class="vnote" id="yrWhat"></p>
+          <div class="chips yr-show" id="yrShow"></div>
         </div>
         <div class="chartbox"><div id="yrChart" class="chart" style="height:460px"></div></div>
         <div id="yrTable"></div>

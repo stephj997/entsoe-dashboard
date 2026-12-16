@@ -14,21 +14,28 @@ const FIRST_YEAR = 2015;
 const YEAR_COLORS = ['#5b7cff', '#e8892b', '#2bb8a4', '#d94a8c', '#8a7564'];
 
 let chart = null;
-let years = null;
+let years = null;      // the other years ticked
+let refYear = null;    // the year the others are compared with (drop-down)
+const hidden = new Set(); // items switched off in "Show"
+
 let last = null; // { key, rows, list, unit, cover }
 
 const isLeap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 const addDays = (s, k) => new Date(Date.parse(s + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
 const fmtDay = s => new Date(s + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const baseYear = () => Number(state.from.slice(0, 4));
+const leftYear = () => Number(state.from.slice(0, 4));
+const thisYear = () => new Date().getUTCFullYear();
+const ref = () => refYear ?? leftYear();
 
 /** Dates used for an earlier year: same calendar dates, or moved ≤ 3 days to match weekdays. */
-function rangeFor(dy) {
-  const [y, m, d] = state.from.split('-').map(Number);
-  let from = `${y + dy}-${String(m).padStart(2, '0')}-${String(m === 2 && d === 29 && !isLeap(y + dy) ? 28 : d).padStart(2, '0')}`;
+function rangeFor(year) {
+  const [, m, d] = state.from.split('-').map(Number);
+  const on = y => `${y}-${String(m).padStart(2, '0')}-${String(m === 2 && d === 29 && !isLeap(y) ? 28 : d).padStart(2, '0')}`;
+  const refFrom = on(ref());
+  let from = on(year);
   let move = 0;
-  if (dy && $('yrWeekday').checked) {
-    move = (new Date(state.from + 'T00:00:00Z').getUTCDay() - new Date(from + 'T00:00:00Z').getUTCDay() + 7) % 7;
+  if (year !== ref() && $('yrWeekday').checked) {
+    move = (new Date(refFrom + 'T00:00:00Z').getUTCDay() - new Date(from + 'T00:00:00Z').getUTCDay() + 7) % 7;
     if (move > 3) move -= 7;
     from = addDays(from, move);
   }
@@ -39,32 +46,35 @@ function rangeFor(dy) {
 export function initYears() {
   $('yrLoad').onclick = run;
   $('yrWeekday').onchange = () => { if (last) run(); };
-  $('yrGroup').onchange = () => { if (last) run(); };
+  $('yrGroup').onchange = () => { hidden.clear(); if (last) run(); };
+  $('yrRef').onchange = () => { refYear = Number($('yrRef').value); years = (years || []).filter(y => y !== refYear); yearChips(); if (last) run(); };
 }
 
 function yearChips() {
-  const Y = baseYear();
-  if (!years) years = [Y - 1];
-  years = years.filter(y => y < Y && y >= FIRST_YEAR);
-  const opts = [];
-  for (let y = Y - 1; y >= Math.max(FIRST_YEAR, Y - 8); y--) opts.push(y);
-  $('yrYears').innerHTML = `<button class="chip on" disabled title="The period chosen on the left">${Y}</button>` +
-    opts.map(y => `<button class="chip ${years.includes(y) ? 'on' : ''}" data-y="${y}">${y}</button>`).join('');
+  const top = Math.max(thisYear(), leftYear());
+  if (refYear === null || refYear > top || refYear < FIRST_YEAR) refYear = leftYear();
+  const R = ref();
+  if (!years) years = [R - 1];
+  years = years.filter(y => y !== R && y >= FIRST_YEAR && y <= top);
+  const all = []; for (let y = top; y >= FIRST_YEAR; y--) all.push(y);
+  $('yrRef').innerHTML = all.map(y => `<option value="${y}" ${y === R ? 'selected' : ''}>${y}</option>`).join('');
+  $('yrYears').innerHTML = all.filter(y => y !== R).map(y => `<button class="chip ${years.includes(y) ? 'on' : ''}" data-y="${y}">${y}</button>`).join('');
   $('yrYears').querySelectorAll('[data-y]').forEach(b => {
     b.onclick = () => {
       const y = Number(b.dataset.y);
       if (years.includes(y)) years = years.filter(x => x !== y);
-      else if (years.length >= MAX_YEARS) return message('info', `Up to ${MAX_YEARS} earlier years at a time: untick one first.`);
+      else if (years.length >= MAX_YEARS) return message('info', `Up to ${MAX_YEARS} years next to the reference year: untick one first.`);
       else years = [...years, y];
       yearChips();
       if (last) run();
     };
   });
   const span = Math.round((Date.parse(state.to) - Date.parse(state.from)) / 864e5) + 1;
-  $('yrWhat').innerHTML = `<b>${esc(areaLabel(state.zone))}</b>, ${esc(state.from.slice(5))} → ${esc(state.to.slice(5))} of each year (${span} day${span === 1 ? '' : 's'}) · change the zone, dates and unit on the left`;
+  $('yrWhat').innerHTML = `<b>${esc(areaLabel(state.zone))}</b>, ${esc(fmtMD(state.from))} → ${esc(fmtMD(state.to))} of each year (${span} day${span === 1 ? '' : 's'}) · the dates, zone and unit come from the left; the year from <b>Reference year</b>`;
 }
+const fmtMD = s => new Date(s + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-const runKey = () => [state.zone, state.from, state.to, state.unit, state.tz, $('yrWeekday').checked, $('yrGroup').checked, (years || []).join(',')].join('|');
+const runKey = () => [state.zone, state.from.slice(5), state.to.slice(5), ref(), state.unit, state.tz, $('yrWeekday').checked, $('yrGroup').checked, (years || []).join(',')].join('|');
 
 export function renderYears() {
   yearChips();
@@ -104,15 +114,14 @@ async function totals(from, to, group) {
 }
 
 async function run() {
-  const Y = baseYear();
-  const list = [...[...(years || [])].sort((a, b) => a - b), Y]; // oldest first: bars read left to right in time
+  const list = [...new Set([...(years || []), ref()])].sort((a, b) => a - b); // oldest first: bars read left to right in time
   const group = $('yrGroup').checked;
   const btn = $('yrLoad'); btn.disabled = true;
   const res = [];
   try {
     for (const y of list) {
       btn.textContent = `Loading ${y}…`;
-      const r = rangeFor(y - Y);
+      const r = rangeFor(y);
       res.push({ year: y, ...r, ...(await totals(r.from, r.to, group)) });
     }
   } catch (e) {
@@ -133,9 +142,19 @@ function unitOf() {
   return { energy, unit: state.unit, conv: (mwh, hours) => (energy ? mwh / ENERGY_UNITS[state.unit] : hours ? mwh / hours / (POWER_UNITS[state.unit] ?? 1) : NaN) };
 }
 
+function drawShow(all) {
+  $('yrShow').innerHTML = `<span class="yr-show-lbl">Show</span>` + all.map(n => `<button type="button" class="chip ${hidden.has(n) ? '' : 'on'}" data-n="${esc(n)}">${esc(n)}</button>`).join('') +
+    `<button type="button" class="linkbtn" data-all="1">all</button><button type="button" class="linkbtn" data-gen="1">generation only</button>`;
+  $('yrShow').querySelectorAll('[data-n]').forEach(b => { b.onclick = () => { const n = b.dataset.n; hidden.has(n) ? hidden.delete(n) : hidden.add(n); draw(); }; });
+  $('yrShow').querySelector('[data-all]').onclick = () => { hidden.clear(); draw(); };
+  $('yrShow').querySelector('[data-gen]').onclick = () => { hidden.clear(); ['Demand', 'Net imports', 'Storage (consumption)'].forEach(n => hidden.add(n)); draw(); };
+}
+
 function draw() {
   if (!last) return;
-  const { res, items } = last;
+  const { res } = last;
+  drawShow(last.items);
+  const items = last.items.filter(n => !hidden.has(n));
   const u = unitOf();
   const val = (r, n) => (r.out.has(n) ? u.conv(r.out.get(n), r.hours) : null);
   const host = $('yrChart');
@@ -151,8 +170,8 @@ function draw() {
     grid: { left: 64, right: 16, top: 40, bottom: items.length > 9 ? 80 : 40, containLabel: false },
     dataZoom: [],
     series: res.map((r, k) => ({
-      name: String(r.year), type: 'bar', barGap: '8%', barCategoryGap: '22%',
-      itemStyle: { color: YEAR_COLORS[(res.length - 1 - k) % YEAR_COLORS.length], borderRadius: [3, 3, 0, 0] },
+      name: r.year === ref() ? `${r.year} (reference)` : String(r.year), type: 'bar', barGap: '8%', barCategoryGap: '22%',
+      itemStyle: { color: r.year === ref() ? YEAR_COLORS[0] : YEAR_COLORS[1 + (res.filter(x => x.year !== ref()).indexOf(r) % (YEAR_COLORS.length - 1))], borderRadius: [3, 3, 0, 0] }, // reference year in blue
       label: { show: true, position: 'top', rotate: many ? 90 : 0, align: many ? 'left' : 'center', verticalAlign: 'middle', distance: 4, fontSize: 10, color: INK.secondary, formatter: p => (p.value === null ? '' : fmtNum(p.value, Math.abs(p.value) < 10 ? 1 : 0)) },
       data: items.map(n => val(r, n)),
     })),
@@ -160,10 +179,10 @@ function draw() {
   chart.setOption(opt, true);
 
   // the table: each year's value, and the change of the latest year against each earlier one
-  const L = res[res.length - 1];
+  const L = res.find(r => r.year === ref()) ?? res[res.length - 1];
   const chg = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && b !== 0 ? (a - b) / Math.abs(b) : NaN);
   const pc = v => (Number.isFinite(v) ? `<b class="chg ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${fmtNum(v * 100, 1)} %</b>` : '–');
-  const earlier = res.slice(0, -1).reverse();
+  const earlier = res.filter(r => r !== L).reverse();
   const cov = res.filter(r => r.cover < 0.95).map(r => `${r.year}: generation data for ${Math.round(r.cover * 100)} % of the days`);
   $('yrTable').innerHTML = `<div class="chartbox sumbox"><h4><span class="ttl">Totals</span><span class="sub">${u.energy ? `total ${esc(u.unit)}` : `average ${esc(u.unit)}`} over each year's dates · change = (${L.year} / year) − 1</span><button type="button" class="btn vbtn yr-csv">Download CSV</button></h4>
     <div class="tablewrap"><table class="data stack"><thead><tr><th>Item</th>${res.map(r => `<th>${r.year}<small>${esc(fmtDay(r.from))} → ${esc(fmtDay(r.to))}${r.move ? ` (${r.move > 0 ? '+' : ''}${r.move} d)` : ''}</small></th>`).join('')}${earlier.map(r => `<th>${L.year} vs ${r.year}</th>`).join('')}</tr></thead>
