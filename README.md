@@ -120,8 +120,9 @@ copy that GitHub downloads for it every night, and gets anything newer live thro
    Zones in the copy (`snapshot.config.json`, from January 2019): DE_LU, FR, ES, NL, IT and its zones IT_NORD,
    IT_CNOR, IT_CSUD, IT_SUD, IT_CALA, IT_SICI, IT_SARD, plus DK_1, DK_2, NO_1–NO_5, SE_1–SE_4, BE, AT, CH, GR, ME,
    and Germany (DE) and Luxembourg (LU) as countries (their own generation, load and the like; price from DE_LU).
-   The other zones of the dashboard are shown with live data only. The copy is about 0.3–0.4 GB, within GitHub
-   Pages' 1 GB limit.
+   The other zones of the dashboard are shown with live data only. The copy is about 0.2 GB (December 2026, 30 zones),
+   well within GitHub Pages' 1 GB limit. Some zones don't publish every item (e.g. Swiss and Montenegrin net positions,
+   Belgian reservoirs, Luxembourg imbalance; Montenegrin prices only from 2023): those charts stay empty.
 2. **Live data in the browser, through the Cloudflare relay.** The ENTSO-E API sends no CORS headers, so the
    site sends live requests (with each visitor's own token, never stored) through a small Cloudflare Worker
    (`worker/worker.js`, deployed automatically on every push through Cloudflare Workers Builds using the root
