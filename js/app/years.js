@@ -9,9 +9,9 @@ import { state, app, displayTz, message, missingWhy } from './main.js';
 import { fmtNum, esc, download } from './format.js';
 
 const $ = id => document.getElementById(id);
-const MAX_YEARS = 4; // earlier years next to the chosen one
 const FIRST_YEAR = 2015;
-const YEAR_COLORS = ['#5b7cff', '#e8892b', '#2bb8a4', '#d94a8c', '#8a7564'];
+// reference year first (blue), then one distinct colour per other year (up to 11 others: 2015 → today)
+const YEAR_COLORS = ['#5b7cff', '#e8892b', '#2bb8a4', '#d94a8c', '#8a7564', '#9c4fb8', '#f2c12e', '#2f7d32', '#a33a2f', '#9ccc65', '#4fc3f7', '#a6a6a6'];
 
 let chart = null;
 let years = null;      // the other years ticked
@@ -58,13 +58,14 @@ function yearChips() {
   years = years.filter(y => y !== R && y >= FIRST_YEAR && y <= top);
   const all = []; for (let y = top; y >= FIRST_YEAR; y--) all.push(y);
   $('yrRef').innerHTML = all.map(y => `<option value="${y}" ${y === R ? 'selected' : ''}>${y}</option>`).join('');
-  $('yrYears').innerHTML = all.filter(y => y !== R).map(y => `<button class="chip ${years.includes(y) ? 'on' : ''}" data-y="${y}">${y}</button>`).join('');
+  $('yrYears').innerHTML = all.filter(y => y !== R).map(y => `<button class="chip ${years.includes(y) ? 'on' : ''}" data-y="${y}">${y}</button>`).join('') +
+    `<button type="button" class="linkbtn" data-yall="1">all</button><button type="button" class="linkbtn" data-ynone="1">none</button>`;
+  $('yrYears').querySelector('[data-yall]').onclick = () => { years = all.filter(y => y !== R); yearChips(); if (last) run(); };
+  $('yrYears').querySelector('[data-ynone]').onclick = () => { years = []; yearChips(); if (last) run(); };
   $('yrYears').querySelectorAll('[data-y]').forEach(b => {
     b.onclick = () => {
       const y = Number(b.dataset.y);
-      if (years.includes(y)) years = years.filter(x => x !== y);
-      else if (years.length >= MAX_YEARS) return message('info', `Up to ${MAX_YEARS} years next to the reference year: untick one first.`);
-      else years = [...years, y];
+      years = years.includes(y) ? years.filter(x => x !== y) : [...years, y];
       yearChips();
       if (last) run();
     };
@@ -177,9 +178,9 @@ function draw() {
     grid: { left: 64, right: 16, top: 40, bottom: items.length > 9 ? 80 : 40, containLabel: false },
     dataZoom: [],
     series: res.map((r, k) => ({
-      name: r.year === ref() ? `${r.year} (reference)` : String(r.year), type: 'bar', barGap: '8%', barCategoryGap: '22%',
+      name: r.year === ref() ? `${r.year} (reference)` : String(r.year), type: 'bar', barGap: res.length > 6 ? '4%' : '8%', barCategoryGap: res.length > 6 ? '14%' : '22%',
       itemStyle: { color: r.year === ref() ? YEAR_COLORS[0] : YEAR_COLORS[1 + (res.filter(x => x.year !== ref()).indexOf(r) % (YEAR_COLORS.length - 1))], borderRadius: [3, 3, 0, 0] }, // reference year in blue
-      label: { show: true, position: 'top', rotate: many ? 90 : 0, align: many ? 'left' : 'center', verticalAlign: 'middle', distance: 4, fontSize: 10, color: INK.secondary, formatter: p => (p.value === null ? '' : fmtNum(p.value, Math.abs(p.value) < 10 ? 1 : 0)) },
+      label: { show: true, position: 'top', rotate: many ? 90 : 0, align: many ? 'left' : 'center', verticalAlign: 'middle', distance: 4, fontSize: res.length > 6 ? 8 : 10, color: INK.secondary, formatter: p => (p.value === null ? '' : fmtNum(p.value, Math.abs(p.value) < 10 ? 1 : 0)) },
       data: items.map(n => val(r, n)),
     })),
   };
