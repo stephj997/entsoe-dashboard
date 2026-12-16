@@ -4,6 +4,7 @@ import { EntsoeClient } from '../js/core/client.js';
 import { fetchChunk } from '../js/core/datasets.js';
 import { Loader } from '../js/core/loader.js';
 import { resample } from '../js/core/frame.js';
+import { findYoyPeriods, periodSummary } from '../js/core/yoy.js';
 import { genDoc, priceDoc, capDoc, noDataDoc, imbZip } from './fixtures.mjs';
 
 let failures = 0;
@@ -277,6 +278,35 @@ await test('countries: DE uses its own generation, DE-LU price and DE-LU borders
   const flows = seen.filter(p => p.documentType === 'A11');
   assert.equal(flows.length, 22); // 11 DE-LU borders x 2 directions
   assert.ok(flows.every(p => p.in_Domain === '10Y1001A1001A82H' || p.out_Domain === '10Y1001A1001A82H'));
+});
+
+await test('compare years: windows where every condition holds, merged into periods', async () => {
+  const N = 40;
+  const arr = f => Float64Array.from({ length: N }, (_, i) => f(i));
+  const low = (i, a, b) => (i >= a && i <= b ? 80 : 100);
+  // wind lower in both zones on days 10-24, nuclear only in FR (lower days 5-30), load higher together, gas higher in IT
+  const data = {
+    IT: { base: { wind: arr(i => low(i, 10, 24)), nuc: arr(() => 0), load: arr(() => 105), gas: arr(() => 120) },
+          comp: { wind: arr(() => 100), nuc: arr(() => 0), load: arr(() => 100), gas: arr(() => 100) } },
+    FR: { base: { wind: arr(i => low(i, 8, 30)), nuc: arr(i => low(i, 5, 30)), load: arr(() => 98), gas: arr(() => 10) },
+          comp: { wind: arr(() => 100), nuc: arr(() => 100), load: arr(() => 100), gas: arr(() => 10) } },
+  };
+  const conds = [
+    { item: 'wind', scope: 'each', dir: 'lower', pct: 0 },
+    { item: 'nuc', scope: 'each', dir: 'lower', pct: 0 },   // IT has no nuclear: only FR counts
+    { item: 'load', scope: 'all', dir: 'higher', pct: 0 },  // +5 % and -2 % together: +1.5 %
+    { item: 'gas', scope: 'IT', dir: 'higher', pct: 10 },
+  ];
+  const r = findYoyPeriods(data, conds, { days: N, minDays: 7 });
+  assert.deepEqual(r.periods.map(p => [p.a, p.b]), [[4, 30]]); // windows starting 4..24 overlap IT's low days 10-24
+  const s = periodSummary(data, conds, 10, 24);
+  assert.ok(Math.abs(s[0].per.IT + 0.2) < 1e-9 && Math.abs(s[2].all - 0.015) < 1e-9);
+  assert.deepEqual(s[1].zones, ['FR']);
+  // a missing day breaks every window that contains it
+  data.FR.base.wind[15] = NaN;
+  assert.deepEqual(findYoyPeriods(data, conds, { days: N, minDays: 7 }).periods.map(p => [p.a, p.b]), [[4, 14], [16, 30]]);
+  // stricter minimum change: the wind drop is 20 %, so 25 % finds nothing
+  assert.equal(findYoyPeriods(data, [{ ...conds[0], pct: 25 }], { days: N, minDays: 7 }).periods.length, 0);
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

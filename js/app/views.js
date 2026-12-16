@@ -11,6 +11,7 @@ import { alpha } from './theme.js';
 import { saveSettings, idbStore } from './sources.js';
 import { fmtNum, esc, download, loadScript } from './format.js';
 import { state, app, displayTz, rangeUtc, resampleFor, message, rebuildLoader, checkRelay, sourceBadge, loadExplorer, clearMessages } from './main.js';
+import { initYoy, yoyReady } from './yoy.js';
 import { orderIds, csvWide, csvLong, workbook, defaultCsvStyle, csvStyle, CSV_KEY } from './export.js';
 
 const $ = id => document.getElementById(id);
@@ -117,7 +118,7 @@ const METRICS = {
 const GROUP_ORDER = ['CWE', 'Central', 'Italy', 'Iberia', 'Nordics', 'Baltics', 'South-East', 'Islands'];
 const GROUP_NAME = { CWE: 'Western' };
 
-function zonePicker(host, head, selected, max = 8, { colors = false } = {}) {
+export function zonePicker(host, head, selected, max = 8, { colors = false } = {}) {
   const groupOf = new Map();
   for (const g of GROUP_ORDER) groupOf.set(g, []);
   for (const a of AREAS) { if (!groupOf.has(a.group)) groupOf.set(a.group, []); groupOf.get(a.group).push(a); }
@@ -229,6 +230,7 @@ export function init() {
   $('hmMetric').innerHTML = $('cmpMetric').innerHTML;
   getCmpZones = zonePicker($('cmpZones'), $('cmpZonesHead'), [state.zone], 8, { colors: true });
   getDlZones = zonePicker($('dlZones'), $('dlZonesHead'), [state.zone], 20);
+  initYoy(zonePicker);
   $('dlStyle').value = csvStyle();
   $('cmpLoad').onclick = runCompare;
   $('cmpLayout').querySelectorAll('button').forEach(b => {
@@ -251,7 +253,7 @@ export function init() {
 export function render(tab) {
   if (tab === 'heatmap') renderHeatmap();
   if (tab === 'stats') renderStats();
-  if (tab === 'events') eventsReady();
+  if (tab === 'events') { eventsReady(); yoyReady(); }
   if (tab === 'settings') renderSnapInfo();
   if (tab === 'compare') { getCmpZones.refresh(); if (cmpLast) drawCompare(cmpLast); }
   if (tab === 'download') { getDlZones.refresh(); renderAvailability(); }

@@ -97,6 +97,8 @@ export function message(kind, html, details) {
   $('messages').appendChild(box);
   return box;
 }
+/** Change the zone, period or tab from code (e.g. a Show button) and reload like a sidebar change. */
+export function goState(patch) { Object.assign(state, patch); changed(true); }
 export function clearMessages() { $('messages').innerHTML = ''; }
 
 export function sourceBadge() {

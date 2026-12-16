@@ -386,3 +386,26 @@ table.avail th:not(:first-child) { text-align: center; }
 .chg.down { color: #d64545; }
 #perYears .chip[disabled] { cursor: default; opacity: 1; }
 #view-periods .perwd { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; min-height: 40px; cursor: pointer; }
+
+/* Events → Compare years */
+.ev.yy .yy-head { font-weight: 600; margin: 10px 0 6px; }
+.ev.yy .yy-head small { font-weight: 400; color: var(--text-secondary); margin-left: 6px; }
+.yy-conds { display: grid; gap: 6px; margin-bottom: 8px; }
+.yy-cond { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.yy-cond select { min-width: 0; }
+.yy-cond .yy-by { font-size: 12.5px; color: var(--text-secondary); }
+.yy-cond .inunit { width: 90px; }
+.yy-cond .yy-del { border: 0; background: none; color: var(--text-secondary); cursor: pointer; font-size: 14px; padding: 4px 6px; }
+.yy-table th small { display: block; font-weight: 400; color: var(--text-secondary); }
+.yy-table .yy-z { white-space: nowrap; margin-right: 6px; }
+.yy-table sup { color: #d64545; }
+.ev-meta .yy-csv { margin-left: auto; }
+.ev.yy .perwd { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; min-height: 40px; cursor: pointer; }
+/* one condition = one line: "Wind | in each zone | lower than | the year compared, by at least | 0 % | ✕" */
+.yy-cond select { width: auto !important; flex: 0 1 auto; min-width: 140px; max-width: 260px; }
+.yy-cond .inunit { width: 84px !important; flex: 0 0 84px; display: inline-flex; align-items: center; }
+.yy-cond .inunit input { width: 52px !important; min-width: 0; }
+.yy-cond { padding: 6px 8px; border-radius: 10px; background: var(--surface-2, rgba(127,127,127,.06)); }
+.yy-cond .dd { width: auto !important; flex: 0 1 220px; min-width: 150px; }
+.yy-cond .inunit { width: 96px !important; flex: 0 0 96px; position: relative; }
+.yy-cond .inunit input { width: 96px !important; height: 34px; padding: 4px 26px 4px 10px !important; }

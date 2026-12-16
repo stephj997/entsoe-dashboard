@@ -50,6 +50,12 @@ imbalance prices, with hourly detail across days, weeks or months.
   on top; older years are drawn on the latest year's calendar (tooltips show each real date). Drag on a chart to pick a
   window: a table gives each item's total (energy units) or average (power, prices) per year and the change
   `(year / year before) − 1`. Clicking legend items filters every year's chart and the table together.
+- **Events → Compare years**: search the period on the left for stretches of at least N days (default 7) when
+  several year-over-year conditions hold together, in up to six zones: each condition is an item (demand, total
+  generation, wind + solar, any generation group of the Balance chart, net imports, average price), where (in each
+  zone, zones added together, or one zone), lower or higher, by at least x %. Every N-day window inside a period meets
+  all conditions; the table gives the changes over the whole period, *Show* opens it in Compare periods, and the
+  list downloads as CSV. Dates can be matched by weekday. Logic in `js/core/yoy.js` (tested in `tests/run.mjs`).
 - **Heatmap**: hour of day × day for any metric.
 - **Events**: dunkelflaute finder (rolling wind/solar capacity factor below a threshold), extreme hours
   (prices, load, residual load, imports, renewable share) with context, negative-price runs. "Show" jumps the

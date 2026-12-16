@@ -94,6 +94,16 @@ export function renderPeriods() {
   else if (last) draw();
 }
 
+/** Open a comparison from elsewhere (Events → Compare years): set the controls, then compare. */
+export function openPeriods({ year, weekday = false, metric = 'gen' }) {
+  years = [year];
+  $('perWeekday').checked = weekday;
+  $('perMetric').value = metric;
+  last = null;
+  yearChips();
+  run();
+}
+
 export function resizePeriods() { charts.forEach(c => c.resize()); }
 
 async function run() {
