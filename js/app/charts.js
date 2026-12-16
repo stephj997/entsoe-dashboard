@@ -93,7 +93,7 @@ function tooltipFormatter(R, unitOf) {
   return params => {
     if (!params.length) return '';
     const t = params[0].value[0];
-    const vals = params.filter(p => p.value[1] !== null && p.value[1] !== undefined && p.seriesName);
+    const vals = params.filter(p => p.value[1] !== null && p.value[1] !== undefined && p.seriesName && p.seriesName !== CURSOR);
     const maxAbs = Math.max(0, ...vals.map(p => Math.abs(p.value[1])));
     const rows = vals.slice().reverse()
       .filter(p => vals.length <= 6 || Math.abs(p.value[1]) >= maxAbs * 0.002) // hide zero rows in long lists
@@ -413,28 +413,63 @@ export function buildPanel(panelId, R, frame, opts) {
   }
 }
 
+
+// ---- linked cursor ----
+// Linked charts tell each other "series n, point k" when hovered. If series n of the other chart has no
+// value at that hour (e.g. the "Negative price" band, or a fuel a zone doesn't have), no cursor is drawn there.
+// So every linked chart gets the same first series: invisible, a value at every hour, not in the legend; the
+// tooltip text skips it (it must stay a tooltip series, or ECharts won't use it to link the charts).
+export const CURSOR = '\u2060cursor';
+export function withCursorAnchor(option) {
+  const ser = option.series || [];
+  if (!ser.length || ser[0].name === CURSOR) return option;
+  const base = ser.find(s => Array.isArray(s.data) && Array.isArray(s.data[0]));
+  if (!base) return option;
+  const data = base.data.map((pt, i) => {
+    for (const s of ser) {
+      const v = Array.isArray(s.data?.[i]) ? s.data[i][1] : null;
+      if (v !== null && v !== undefined && Number.isFinite(+v)) return [pt[0], +v];
+    }
+    return [pt[0], null];
+  });
+  const names = [...new Set(ser.map(s => s.name).filter(Boolean))];
+  // on an invisible value axis of its own, so it never stretches the chart's scale (e.g. when the legend shows only Oil)
+  const ya = option.yAxis;
+  const yAxisIndex = Array.isArray(ya) ? ya.length : ya ? 1 : 0;
+  if (ya) option.yAxis = [...(Array.isArray(ya) ? ya : [ya]), { show: false, scale: true, splitLine: { show: false }, axisPointer: { show: false } }];
+  option.series = [{ name: CURSOR, type: 'line', yAxisIndex, data, showSymbol: false, symbol: 'none', silent: true, z: 0,
+    lineStyle: { width: 0, opacity: 0 }, itemStyle: { opacity: 0 }, emphasis: { disabled: true } }, ...ser];
+  if (option.legend && option.legend.show !== false && !option.legend.data) option.legend.data = names;
+  return option;
+}
+
 // ---- legend filter: click = show only that item, Ctrl/Cmd/Shift+click = add or remove items,
-// any click outside the chart = everything back ----
+// any click outside the charts = everything back ----
 let modKey = false;
+let downTarget = null; // where the last click started: a legend click counts only in that chart
 const legendCharts = new Set();
 if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', e => { downTarget = e.target; }, true);
   document.addEventListener('mousedown', e => {
+    downTarget = e.target;
     modKey = e.ctrlKey || e.metaKey || e.shiftKey;
     for (const c of legendCharts) {
       if (c.isDisposed?.()) { legendCharts.delete(c); continue; }
-      if (c.__legendOnly && !(c.__scope ?? c.getDom()).contains(e.target)) resetLegend(c);
+      // a click in another chart (its legend, or pinning an hour) leaves this chart's filter alone
+      if (c.__legendOnly && !(c.__scope ?? c.getDom()).contains(e.target) && !e.target.closest?.('.chart')) resetLegend(c);
     }
   }, true);
 }
 function legendNames(chart) {
   const o = chart.getOption();
-  return [...new Set((o.series || []).map(s => s.name).filter(Boolean))];
+  return [...new Set((o.series || []).map(s => s.name).filter(n => n && n !== CURSOR))];
 }
-function applyLegend(chart, only) {
+function applyLegend(chart, only, quiet = false) {
   const selected = {};
   for (const n of legendNames(chart)) selected[n] = !only || only.has(n);
   chart.__legendOnly = only && only.size ? only : null;
   chart.setOption({ legend: { selected } });
+  if (quiet) return;
   document.dispatchEvent(new CustomEvent('legendfilter', { detail: { chart, only: chart.__legendOnly } })); // a pinned values box refreshes
 }
 function resetLegend(chart) { applyLegend(chart, null); }
@@ -448,6 +483,9 @@ export function legendFilter(chart, { scope = null, onChange = null } = {}) {
   // Mac: Ctrl+click opens the context menu; keep it off the chart
   chart.getDom().addEventListener('contextmenu', e => { if (e.ctrlKey) e.preventDefault(); });
   chart.on('legendselectchanged', e => {
+    // Charts linked for the cursor also pass each legend click on to one another: here the click came
+    // from another chart, so this one keeps its own filter (each chart's legend is independent)
+    if (!downTarget || !chart.getDom().contains(downTarget)) { applyLegend(chart, chart.__legendOnly, true); return; }
     const name = e.name;
     const cur = chart.__legendOnly ? new Set(chart.__legendOnly) : null;
     let only;

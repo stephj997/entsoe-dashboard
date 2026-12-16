@@ -2,7 +2,7 @@ import { AREAS, AREA_BY_KEY } from '../core/areas.js';
 import { DATASETS } from '../core/datasets.js';
 import { resample } from '../core/frame.js';
 import { localToUtc, tzOffset, DAY, fmtLocal, fmtRange } from '../core/time.js';
-import { PANELS, buildPanel, setPinned, isCompact, baseOption, legendFilter } from './charts.js';
+import { PANELS, buildPanel, setPinned, isCompact, baseOption, legendFilter, withCursorAnchor } from './charts.js';
 import { renderHero } from './hero.js';
 import { orderIds, csvWide, csvRows, csvStyle, CSV_KEY } from './export.js';
 import { initAnomalyPanel } from './anomaly.js';
@@ -565,7 +565,7 @@ function renderExplorer() {
     else if (i === lastIdx) { chartEl.style.height = `${(p.id === 'gen' ? 380 : 300) + extra}px`; b.option = buildPanel(p.id, R, frame, { ...opts, slider: true }).option; }
     const chart = echarts.init(chartEl, null, { renderer: 'canvas' });
     chart.group = 'explorer';
-    chart.setOption(b.option);
+    chart.setOption(withCursorAnchor(b.option));
     chart.dispatchAction({ type: 'takeGlobalCursor', key: 'dataZoomSelect', dataZoomSelectActive: true });
     legendFilter(chart);
     app.charts.push(chart);
