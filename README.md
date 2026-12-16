@@ -21,7 +21,10 @@ imbalance prices, with hourly detail across days, weeks or months.
   Balance leaves the other charts as they are (Compare periods is the exception: its years share one filter).
 - **Anomalies**: find the hours where a measure is above or below a threshold (value or percentile), by hour of day,
   weekday/weekend and minimum duration. Measures: demand, generation, shortfall, residual load, wind + solar, price,
-  net import, every generation group of the Balance chart and every single production type.
+  net import, every generation group of the Balance chart and every single production type. *Dunkelflaute* finds
+  spells of little wind and sun lasting hours or days (several ready-made definitions or a custom one: threshold in
+  % of capacity or of the period's average, rolling window, minimum duration, optionally only with high demand),
+  ranked by the energy wind and solar didn't produce; clicking a row zooms every chart to the episode.
 - **Generation groups** (with *Group fuels*; from `js/core/psr.js`, the same table for the chart and the anomalies):
   Nuclear; Coal = lignite + hard coal + coal-derived gas; Gas; Oil = oil + oil shale; Other fossil = peat;
   Other = waste + other; Bio = biomass; Other RES = geothermal + other renewable + marine; Hydro = run-of-river +
@@ -29,9 +32,13 @@ imbalance prices, with hourly detail across days, weeks or months.
   Wind = offshore + onshore; Solar.
 
 - **Explorer**: stacked panels (generation mix, prices, load and residual load, cross-border net imports,
-  wind and solar vs forecast, capacity factors, net position, forecast errors, reservoirs, imbalance) on one
-  shared time axis. Hover shows the same hour in every panel; drag on any chart to zoom all of them
-  (Ctrl + wheel also zooms, the slider under the last panel pans).
+  wind and solar vs forecast, capacity factors, installed capacity, net position, forecast errors, reservoirs,
+  imbalance) on one shared time axis. It opens on Italy. Hover shows the same hour in every panel (cursor line and
+  point; the values box only in the chart under the pointer); click to pin an hour; drag on any chart to zoom all of
+  them (Ctrl + wheel also zooms, the slider under the last panel pans). Installed capacity is drawn as an area across
+  each year when only yearly figures exist.
+- **Period**: shortcuts (last 7 or 30 days, this or last month, this or last year, last 12 months), ◀ ▶ to move by one
+  period, and a calendar with month and year drop-downs and « » to jump a year.
 - **Units and resolution**: 15 min, hour, day, week, month; power MW / GW / TW (average over each interval, as the
   ENTSO-E website shows it) or energy MWh / GWh / TWh (total in each interval). Tooltips show two decimals, so values can
   be checked against ENTSO-E (same unit, same detail, same time zone). Times in the zone's local time, CET/CEST or UTC (DST days handled: 23/25-hour days).
@@ -46,10 +53,12 @@ imbalance prices, with hourly detail across days, weeks or months.
   Click a neighbour to open it. Phones get a lighter version (no bloom); "reduce motion" stops the animations.
 - **Compare zones**: one metric (price, residual load, wind, renewable share, gas, net imports…) for up to
   8 zones, overlaid or one panel each, with a summary table.
-- **Compare periods**: the same chart (Balance, price, load…) for the same dates in up to four years, most recent
-  on top; older years are drawn on the latest year's calendar (tooltips show each real date). Drag on a chart to pick a
-  window: a table gives each item's total (energy units) or average (power, prices) per year and the change
-  `(year / year before) − 1`. Clicking legend items filters every year's chart and the table together.
+- **Compare periods**: the same chart (Balance, price, load…) for the same dates in the period's year and up to three
+  earlier years, most recent on top; older years are drawn on the latest year's calendar (tooltips show each real
+  date). Drag on a chart to pick a window: a table gives each item's total (energy units) or average (power, prices) per
+  year and the change `(year / year before) − 1`. Zoom and slider move every year together. Clicking legend items
+  filters every year's chart and the table together. *Match weekdays* starts each earlier year on the nearest day with
+  the same weekday (at most 3 days away).
 - **Events → Compare years**: search the period on the left for stretches of at least N days (default 7) when
   several year-over-year conditions hold together, in up to six zones: each condition is an item (demand, total
   generation, wind + solar, any generation group of the Balance chart, net imports, average price), where (in each
@@ -58,12 +67,14 @@ imbalance prices, with hourly detail across days, weeks or months.
   list downloads as CSV. Dates can be matched by weekday. Logic in `js/core/yoy.js` (tested in `tests/run.mjs`).
 - **Events → Week drops**: every calendar week (Monday–Sunday) of the period on the left against the week before,
   with the same conditions as Compare years (item, where, lower/higher, by at least x %) and a choice between *all*
-  conditions or *at least one*; faded cells show the conditions a week doesn't meet. *Show* opens both weeks in the
+  conditions or *at least one* (the default); faded cells show the conditions a week doesn't meet. *Show* opens both weeks in the
   Explorer; CSV download.
 - **Generation by year** (tab): the totals of every Balance item (demand, generation groups or single types,
-  storage pumping, net imports) over the period's dates in up to five years, as clustered bars with the value on
-  each bar, plus a table with the change of the latest year against each earlier one (CSV). Energy units give totals,
-  power units averages; *Match weekdays* moves earlier years to the same weekday.
+  storage pumping, net imports) over the period's dates (day and month) in several years, as clustered bars with the
+  value on each bar. The *Reference year* is chosen in a drop-down (any year from 2015); any number of other years,
+  earlier or later, are ticked next to it (*all* / *none*). *Show* picks the items to draw (e.g. without demand, or
+  generation only). A table gives the change of the reference year against each other year (CSV). Energy units give
+  totals, power units averages; *Match weekdays* moves the other years to the reference year's weekdays.
 - **Heatmap**: hour of day × day for any metric.
 - **Events**: dunkelflaute finder (rolling wind/solar capacity factor below a threshold), extreme hours
   (prices, load, residual load, imports, renewable share) with context, negative-price runs. "Show" jumps the
@@ -98,15 +109,19 @@ copy that GitHub downloads for it every night, and gets anything newer live thro
      passphrase makes the next run discard and re-download them. Keep the passphrase to yourself: this data is
      for your own use (re-use rights for these items can't be sub-licensed).
 
-   Everything lives on the `snapshot-data` branch, force-pushed each run, so the repository history doesn't grow.
+   Everything lives on the `snapshot-data` branch as a single version with no history, replaced each run, so the
+   repository doesn't grow; only files that changed are uploaded.
    A run can also be started by hand: *Actions → Snapshot data & deploy site → Run workflow*.
    An extra **catch-up run every 3 hours** (cron `30 */3 * * *`) continues any backlog; it only republishes the site
-   when it actually fetched something.
+   when it actually fetched something. A run downloads for up to 5 hours (`SNAPSHOT_MINUTES`), saves, and if history
+   is still missing starts the next run by itself, so a backfill doesn't wait for the schedule.
    Each run asks ENTSO-E only for what is new or may have changed: months settled more than 5 days ago are kept as
    they are, while months with missing hours are asked again weekly for up to 90 days after they end.
    Zones in the copy (`snapshot.config.json`, from January 2019): DE_LU, FR, ES, NL, IT and its zones IT_NORD,
    IT_CNOR, IT_CSUD, IT_SUD, IT_CALA, IT_SICI, IT_SARD, plus DK_1, DK_2, NO_1–NO_5, SE_1–SE_4, BE, AT, CH, GR, ME,
    and Germany (DE) and Luxembourg (LU) as countries (their own generation, load and the like; price from DE_LU).
+   The other zones of the dashboard are shown with live data only. The copy is about 0.3–0.4 GB, within GitHub
+   Pages' 1 GB limit.
 2. **Live data in the browser, through the Cloudflare relay.** The ENTSO-E API sends no CORS headers, so the
    site sends live requests (with each visitor's own token, never stored) through a small Cloudflare Worker
    (`worker/worker.js`, deployed automatically on every push through Cloudflare Workers Builds using the root
@@ -132,8 +147,10 @@ recent ones are refreshed.
 Repository → *Settings → Secrets and variables → Actions* → *New repository secret*:
 `ENTSOE_API_KEY` = your token, and optionally `SNAPSHOT_PASSPHRASE` = a long passphrase (at least 12
 characters; a few random words is good) for the private, encrypted part. Then *Actions → Snapshot data & deploy site → Run workflow*.
-The first run backfills from `from` in `snapshot.config.json` (newest first, 45 minutes per run;
-later daily runs continue and keep the recent month fresh).
+The first run backfills from `from` in `snapshot.config.json` (newest first, up to 5 hours per run, restarting
+itself until the history is complete; later runs keep the recent months fresh). To add a zone, add its key to `areas`
+in `snapshot.config.json`; `areaDatasets` limits which datasets are saved for a zone (e.g. Germany and Luxembourg
+alone, whose price comes from the DE-LU zone).
 
 ## Datasets
 
