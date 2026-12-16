@@ -4,7 +4,7 @@ import { EntsoeClient } from '../js/core/client.js';
 import { fetchChunk } from '../js/core/datasets.js';
 import { Loader } from '../js/core/loader.js';
 import { resample } from '../js/core/frame.js';
-import { findYoyPeriods, periodSummary } from '../js/core/yoy.js';
+import { findYoyPeriods, periodSummary, findWeekDrops } from '../js/core/yoy.js';
 import { genDoc, priceDoc, capDoc, noDataDoc, imbZip } from './fixtures.mjs';
 
 let failures = 0;
@@ -307,6 +307,20 @@ await test('compare years: windows where every condition holds, merged into peri
   assert.deepEqual(findYoyPeriods(data, conds, { days: N, minDays: 7 }).periods.map(p => [p.a, p.b]), [[4, 14], [16, 30]]);
   // stricter minimum change: the wind drop is 20 %, so 25 % finds nothing
   assert.equal(findYoyPeriods(data, [{ ...conds[0], pct: 25 }], { days: N, minDays: 7 }).periods.length, 0);
+});
+
+await test('week drops: each week against the one before, all or any condition', async () => {
+  const N = 35; // 5 weeks
+  const wind = Float64Array.from({ length: N }, (_, i) => (i >= 14 && i < 21 ? 50 : 100));  // week 3 halves
+  const hydro = Float64Array.from({ length: N }, (_, i) => (i >= 21 && i < 28 ? 85 : 100)); // week 4 -15 %
+  const daily = { IT: { wind, hydro }, FR: { wind: Float64Array.from(wind), hydro: Float64Array.from({ length: N }, () => 100) } };
+  const conds = [{ item: 'wind', scope: 'each', dir: 'lower', pct: 20 }, { item: 'hydro', scope: 'IT', dir: 'lower', pct: 10 }];
+  const starts = [7, 14, 21, 28];
+  assert.deepEqual(findWeekDrops(daily, conds, { starts, mode: 'any' }).weeks.map(w => w.a), [14, 21]);
+  assert.deepEqual(findWeekDrops(daily, conds, { starts, mode: 'all' }).weeks.map(w => w.a), []);
+  const w = findWeekDrops(daily, [conds[0]], { starts }).weeks;
+  assert.deepEqual(w.map(x => x.a), [14]);
+  assert.ok(Math.abs(w[0].sum[0].per.FR + 0.5) < 1e-9);
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

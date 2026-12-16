@@ -409,3 +409,7 @@ table.avail th:not(:first-child) { text-align: center; }
 .yy-cond .dd { width: auto !important; flex: 0 1 220px; min-width: 150px; }
 .yy-cond .inunit { width: 96px !important; flex: 0 0 96px; position: relative; }
 .yy-cond .inunit input { width: 96px !important; height: 34px; padding: 4px 26px 4px 10px !important; }
+.yy-table .yy-miss { opacity: .38; }
+#view-years .perwd { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; min-height: 40px; cursor: pointer; }
+#yrTable th small { display: block; font-weight: 400; color: var(--text-secondary); }
+#yrTable h4 .yr-csv { margin-left: auto; }

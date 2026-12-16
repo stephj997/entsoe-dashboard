@@ -14,6 +14,7 @@ import { Snapshot, loadSettings, makeLoader } from './sources.js';
 import { esc, el, download, fmtNum } from './format.js';
 import * as views from './views.js';
 import { initPeriods, renderPeriods, resizePeriods } from './periods.js';
+import { initYears, renderYears, resizeYears } from './years.js';
 
 // ---------------- state ----------------
 const today = new Date();
@@ -497,6 +498,7 @@ function estimateRequests(dsIds, start, end) {
 export function renderCurrent() {
   if (state.tab === 'explorer') renderExplorer();
   else if (state.tab === 'periods') renderPeriods();
+  else if (state.tab === 'years') renderYears();
   else views.render(state.tab);
 }
 
@@ -958,7 +960,7 @@ window.addEventListener('resize', () => {
   rzTimer = setTimeout(() => {
     const now = isCompact();
     if (now !== wasCompact) { wasCompact = now; renderCurrent(); return; }
-    app.charts.forEach(c => c.resize()); views.resize(); resizePeriods(); markMapHour();
+    app.charts.forEach(c => c.resize()); views.resize(); resizePeriods(); resizeYears(); markMapHour();
   }, 90);
 });
 
@@ -990,6 +992,7 @@ async function boot() {
   await checkRelay();
   views.init();
   initPeriods();
+  initYears();
   document.querySelectorAll('select').forEach(sel => enhanceSelect(sel, { flags: sel.id === 'zone' }));
   writeHash();
   if (app.loader.client || app.snapshot.manifest) loadExplorer(false);

@@ -56,6 +56,14 @@ imbalance prices, with hourly detail across days, weeks or months.
   zone, zones added together, or one zone), lower or higher, by at least x %. Every N-day window inside a period meets
   all conditions; the table gives the changes over the whole period, *Show* opens it in Compare periods, and the
   list downloads as CSV. Dates can be matched by weekday. Logic in `js/core/yoy.js` (tested in `tests/run.mjs`).
+- **Events → Week drops**: every calendar week (Monday–Sunday) of the period on the left against the week before,
+  with the same conditions as Compare years (item, where, lower/higher, by at least x %) and a choice between *all*
+  conditions or *at least one*; faded cells show the conditions a week doesn't meet. *Show* opens both weeks in the
+  Explorer; CSV download.
+- **Generation by year** (tab): the totals of every Balance item (demand, generation groups or single types,
+  storage pumping, net imports) over the period's dates in up to five years, as clustered bars with the value on
+  each bar, plus a table with the change of the latest year against each earlier one (CSV). Energy units give totals,
+  power units averages; *Match weekdays* moves earlier years to the same weekday.
 - **Heatmap**: hour of day × day for any metric.
 - **Events**: dunkelflaute finder (rolling wind/solar capacity factor below a threshold), extreme hours
   (prices, load, residual load, imports, renewable share) with context, negative-price runs. "Show" jumps the

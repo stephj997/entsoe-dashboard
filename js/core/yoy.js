@@ -100,3 +100,32 @@ export function periodSummary(data, conditions, a, b, zones = Object.keys(data))
     return { ...c, holds };
   });
 }
+
+/**
+ * Week drops: each calendar week compared with the week before.
+ * daily: { [zone]: { [item]: Float64Array } } covering the week before the first week too.
+ * starts: indexes of the Mondays to judge (each must be ≥ 7). mode: 'all' or 'any' condition.
+ * Returns [{ a, b, sum, hit: [bool per condition] }] for the weeks that match.
+ */
+export function findWeekDrops(daily, conditions, { starts, mode = 'all', zones = Object.keys(daily) } = {}) {
+  // the week before, as the "comparison" series: comp[d] = value 7 days earlier
+  const data = {};
+  for (const z of zones) {
+    const base = {}; const comp = {};
+    for (const [item, arr] of Object.entries(daily[z] ?? {})) {
+      base[item] = arr;
+      comp[item] = Float64Array.from(arr, (_, i) => (i >= 7 ? arr[i - 7] : NaN));
+    }
+    data[z] = { base, comp };
+  }
+  const out = [];
+  const ignored = new Set();
+  for (const a of starts) {
+    const b = a + 6;
+    const hit = conditions.map((c, k) => { const h = conditionHolds(data, c, a, b, zones); if (h === null) ignored.add(k); return h; });
+    const judged = hit.filter(h => h !== null);
+    const ok = judged.length && (mode === 'any' ? judged.some(Boolean) : judged.every(Boolean));
+    if (ok) out.push({ a, b, hit, sum: periodSummary(data, conditions, a, b, zones) });
+  }
+  return { weeks: out, ignored: [...ignored] };
+}

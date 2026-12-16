@@ -1,0 +1,177 @@
+// Generation by year: the totals of every Balance item (demand, each generation group or type, storage,
+// net imports) over the period on the left, one cluster per item with a bar per year.
+import { resample, ENERGY_UNITS, POWER_UNITS } from '../core/frame.js';
+import { localToUtc } from '../core/time.js';
+import { PSR, GROUPS } from '../core/psr.js';
+import { areaLabel } from '../core/areas.js';
+import { INK, legendFilter } from './charts.js';
+import { state, app, displayTz, message } from './main.js';
+import { fmtNum, esc, download } from './format.js';
+
+const $ = id => document.getElementById(id);
+const MAX_YEARS = 4; // earlier years next to the chosen one
+const FIRST_YEAR = 2015;
+const YEAR_COLORS = ['#5b7cff', '#e8892b', '#2bb8a4', '#d94a8c', '#8a7564'];
+
+let chart = null;
+let years = null;
+let last = null; // { key, rows, list, unit, cover }
+
+const isLeap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+const addDays = (s, k) => new Date(Date.parse(s + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
+const fmtDay = s => new Date(s + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const baseYear = () => Number(state.from.slice(0, 4));
+
+/** Dates used for an earlier year: same calendar dates, or moved ≤ 3 days to match weekdays. */
+function rangeFor(dy) {
+  const [y, m, d] = state.from.split('-').map(Number);
+  let from = `${y + dy}-${String(m).padStart(2, '0')}-${String(m === 2 && d === 29 && !isLeap(y + dy) ? 28 : d).padStart(2, '0')}`;
+  let move = 0;
+  if (dy && $('yrWeekday').checked) {
+    move = (new Date(state.from + 'T00:00:00Z').getUTCDay() - new Date(from + 'T00:00:00Z').getUTCDay() + 7) % 7;
+    if (move > 3) move -= 7;
+    from = addDays(from, move);
+  }
+  const len = Math.round((Date.parse(state.to) - Date.parse(state.from)) / 864e5);
+  return { from, to: addDays(from, len), move };
+}
+
+export function initYears() {
+  $('yrLoad').onclick = run;
+  $('yrWeekday').onchange = () => { if (last) run(); };
+  $('yrGroup').onchange = () => { if (last) run(); };
+}
+
+function yearChips() {
+  const Y = baseYear();
+  if (!years) years = [Y - 1];
+  years = years.filter(y => y < Y && y >= FIRST_YEAR);
+  const opts = [];
+  for (let y = Y - 1; y >= Math.max(FIRST_YEAR, Y - 8); y--) opts.push(y);
+  $('yrYears').innerHTML = `<button class="chip on" disabled title="The period chosen on the left">${Y}</button>` +
+    opts.map(y => `<button class="chip ${years.includes(y) ? 'on' : ''}" data-y="${y}">${y}</button>`).join('');
+  $('yrYears').querySelectorAll('[data-y]').forEach(b => {
+    b.onclick = () => {
+      const y = Number(b.dataset.y);
+      if (years.includes(y)) years = years.filter(x => x !== y);
+      else if (years.length >= MAX_YEARS) return message('info', `Up to ${MAX_YEARS} earlier years at a time: untick one first.`);
+      else years = [...years, y];
+      yearChips();
+      if (last) run();
+    };
+  });
+  const span = Math.round((Date.parse(state.to) - Date.parse(state.from)) / 864e5) + 1;
+  $('yrWhat').innerHTML = `<b>${esc(areaLabel(state.zone))}</b>, ${esc(state.from.slice(5))} → ${esc(state.to.slice(5))} of each year (${span} day${span === 1 ? '' : 's'}) · change the zone, dates and unit on the left`;
+}
+
+const runKey = () => [state.zone, state.from, state.to, state.unit, state.tz, $('yrWeekday').checked, $('yrGroup').checked, (years || []).join(',')].join('|');
+
+export function renderYears() {
+  yearChips();
+  if (!last || last.key !== runKey()) run(); else draw();
+}
+export function resizeYears() { chart?.resize(); }
+
+/** Totals (MWh) per Balance item for one year's dates, with how complete the data is. */
+async function totals(from, to, group) {
+  const tz = displayTz();
+  const [y1, m1, d1] = from.split('-').map(Number);
+  const [y2, m2, d2] = to.split('-').map(Number);
+  const start = localToUtc(tz, Date.UTC(y1, m1 - 1, d1));
+  const end = localToUtc(tz, Date.UTC(y2, m2 - 1, d2 + 1));
+  const frame = await app.loader.load(state.zone, ['gen', 'load', 'flows'], start, end);
+  const ids = [...frame.cols.keys()].filter(id => /^gen:B\d\d(:cons)?$/.test(id) || id === 'load' || id === 'netflow:total');
+  const R = resample(frame, ids, { res: 'day', tz, unit: 'MWh' });
+  const hours = R.hours.reduce((a, b) => a + b, 0);
+  const out = new Map();
+  const add = (name, v) => out.set(name, (out.get(name) ?? 0) + v);
+  let genDays = 0;
+  for (const id of ids) {
+    const c = R.cols[id];
+    let s = 0; let n = 0;
+    c.values.forEach(v => { if (Number.isFinite(v)) { s += v; n++; } });
+    if (!n) continue;
+    if (id === 'load') add('Demand', s);
+    else if (id === 'netflow:total') add('Net imports', s);
+    else if (id.endsWith(':cons')) add('Storage (consumption)', s);
+    else {
+      const p = PSR[id.slice(4, 7)];
+      add(group ? (p?.group ?? 'Other') : (p?.name ?? id), s);
+      genDays = Math.max(genDays, n);
+    }
+  }
+  return { out, hours, cover: R.t.length ? genDays / R.t.length : 0 };
+}
+
+async function run() {
+  const Y = baseYear();
+  const list = [...[...(years || [])].sort((a, b) => a - b), Y]; // oldest first: bars read left to right in time
+  const group = $('yrGroup').checked;
+  const btn = $('yrLoad'); btn.disabled = true;
+  const res = [];
+  try {
+    for (const y of list) {
+      btn.textContent = `Loading ${y}…`;
+      const r = rangeFor(y - Y);
+      res.push({ year: y, ...r, ...(await totals(r.from, r.to, group)) });
+    }
+  } catch (e) {
+    message('error', 'Generation by year: some data could not be loaded. Try again in a moment.', [e.message]);
+    return;
+  } finally { btn.disabled = false; btn.textContent = 'Compare'; }
+  // the items, in the Balance chart's order: demand, generation groups/types, storage pumping, imports
+  const names = new Set(res.flatMap(r => [...r.out.keys()]));
+  const order = n => n === 'Demand' ? -2 : n === 'Net imports' ? 1e4 : n === 'Storage (consumption)' ? 9e3
+    : group ? (GROUPS[n]?.order ?? 50) : (Object.values(PSR).find(p => p.name === n)?.order ?? 50);
+  const items = [...names].sort((a, b) => order(a) - order(b));
+  last = { key: runKey(), res, items, group };
+  draw();
+}
+
+function unitOf() {
+  const energy = state.unit in ENERGY_UNITS;
+  return { energy, unit: state.unit, conv: (mwh, hours) => (energy ? mwh / ENERGY_UNITS[state.unit] : hours ? mwh / hours / (POWER_UNITS[state.unit] ?? 1) : NaN) };
+}
+
+function draw() {
+  if (!last) return;
+  const { res, items } = last;
+  const u = unitOf();
+  const val = (r, n) => (r.out.has(n) ? u.conv(r.out.get(n), r.hours) : null);
+  const host = $('yrChart');
+  if (!chart || chart.getDom() !== host) { chart?.dispose(); chart = echarts.init(host); legendFilter(chart); }
+  const many = res.length > 2;
+  const opt = {
+    animationDuration: 300,
+    textStyle: { fontFamily: getComputedStyle(document.body).fontFamily },
+    xAxis: { type: 'category', data: items, axisLabel: { color: INK.secondary, interval: 0, rotate: items.length > 9 ? 30 : 0, fontSize: 11 }, axisTick: { alignWithLabel: true } },
+    yAxis: { type: 'value', name: u.unit, nameTextStyle: { color: INK.secondary }, axisLabel: { color: INK.secondary, formatter: v => fmtNum(v) }, splitLine: { lineStyle: { color: INK.grid ?? 'rgba(127,127,127,.15)' } } },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: v => (v === null || v === undefined ? 'no data' : `${fmtNum(v, Math.abs(v) < 10 ? 2 : 0)} ${u.unit}`) },
+    legend: { top: 0, textStyle: { color: INK.secondary } },
+    grid: { left: 64, right: 16, top: 40, bottom: items.length > 9 ? 80 : 40, containLabel: false },
+    dataZoom: [],
+    series: res.map((r, k) => ({
+      name: String(r.year), type: 'bar', barGap: '8%', barCategoryGap: '22%',
+      itemStyle: { color: YEAR_COLORS[(res.length - 1 - k) % YEAR_COLORS.length], borderRadius: [3, 3, 0, 0] },
+      label: { show: true, position: 'top', rotate: many ? 90 : 0, align: many ? 'left' : 'center', verticalAlign: 'middle', distance: 4, fontSize: 10, color: INK.secondary, formatter: p => (p.value === null ? '' : fmtNum(p.value, Math.abs(p.value) < 10 ? 1 : 0)) },
+      data: items.map(n => val(r, n)),
+    })),
+  };
+  chart.setOption(opt, true);
+
+  // the table: each year's value, and the change of the latest year against each earlier one
+  const L = res[res.length - 1];
+  const chg = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && b !== 0 ? (a - b) / Math.abs(b) : NaN);
+  const pc = v => (Number.isFinite(v) ? `<b class="chg ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${fmtNum(v * 100, 1)} %</b>` : '–');
+  const earlier = res.slice(0, -1).reverse();
+  const cov = res.filter(r => r.cover < 0.95).map(r => `${r.year}: generation data for ${Math.round(r.cover * 100)} % of the days`);
+  $('yrTable').innerHTML = `<div class="chartbox sumbox"><h4><span class="ttl">Totals</span><span class="sub">${u.energy ? `total ${esc(u.unit)}` : `average ${esc(u.unit)}`} over each year's dates · change = (${L.year} / year) − 1</span><button type="button" class="btn vbtn yr-csv">Download CSV</button></h4>
+    <div class="tablewrap"><table class="data stack"><thead><tr><th>Item</th>${res.map(r => `<th>${r.year}<small>${esc(fmtDay(r.from))} → ${esc(fmtDay(r.to))}${r.move ? ` (${r.move > 0 ? '+' : ''}${r.move} d)` : ''}</small></th>`).join('')}${earlier.map(r => `<th>${L.year} vs ${r.year}</th>`).join('')}</tr></thead>
+    <tbody>${items.map(n => `<tr><td>${esc(n)}</td>${res.map(r => `<td>${val(r, n) === null ? '–' : fmtNum(val(r, n), Math.abs(val(r, n)) < 10 ? 2 : 0)}</td>`).join('')}${earlier.map(r => `<td>${pc(chg(val(L, n), val(r, n)))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="vnote">Click a legend year to show only that year (Ctrl/Cmd+click for more); click outside the chart for all. Storage (consumption) is pumping, so it is negative; net imports are negative when the zone exported more.${cov.length ? ` <b>Incomplete:</b> ${esc(cov.join('; '))} (missing years may still be downloading, or need your passphrase).` : ''}</p></div>`;
+  $('yrTable').querySelector('.yr-csv').onclick = () => {
+    const lines = [['item', ...res.map(r => `${r.year} ${u.unit}`), ...earlier.map(r => `${L.year} vs ${r.year} %`)].join(',')];
+    for (const n of items) lines.push([`"${n}"`, ...res.map(r => (val(r, n) === null ? '' : val(r, n).toFixed(3))), ...earlier.map(r => { const v = chg(val(L, n), val(r, n)); return Number.isFinite(v) ? (v * 100).toFixed(2) : ''; })].join(','));
+    download(`generation-by-year_${state.zone}_${state.from.slice(5)}_${state.to.slice(5)}.csv`, lines.join('\n') + '\n', 'text/csv');
+  };
+}
