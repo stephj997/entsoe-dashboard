@@ -100,6 +100,19 @@ export function message(kind, html, details) {
 }
 /** Change the zone, period or tab from code (e.g. a Show button) and reload like a sidebar change. */
 export function goState(patch) { Object.assign(state, patch); changed(true); }
+/** Why some data is missing, in plain words: locked copy, not in the copy (yet), or no live access. */
+export function missingWhy(missing) {
+  const snap = app.snapshot;
+  const locked = snap?.manifest?.enc && Object.keys(snap.manifest.enc).length && !snap.key;
+  const areas = [...new Set(missing.map(m => m.split(' ')[1]))];
+  const notInCopy = areas.filter(a => !(snap?.manifest?.areas || []).includes(a));
+  const names = list => list.map(a => esc(AREA_BY_KEY[a]?.label ?? a)).join(', ');
+  if (locked) return { short: 'These need your passphrase or token', long: `<b>Some charts are empty because your daily copy is locked.</b> Enter your passphrase in <a href="#" data-goto="settings">Setup</a> (or add an ENTSO-E token) to see prices, generation and demand.` };
+  const live = app.relayBlocked ? 'live data is blocked on this network' : !app.loader?.client ? 'there is no ENTSO-E token for live data' : 'live data did not answer';
+  if (notInCopy.length) return { short: `${names(notInCopy)} is not in your daily copy yet, and ${live}`, long: `<b>${names(notInCopy)} is not in your daily copy yet</b>, and ${live}. Zones added recently fill in with the next download runs (see Actions on GitHub).` };
+  return { short: `These months are not in your daily copy yet, and ${live}`, long: `<b>Some months are not in your daily copy yet</b>, and ${live}. The history is still being downloaded; they arrive with the next runs.` };
+}
+
 export function clearMessages() { $('messages').innerHTML = ''; }
 
 export function sourceBadge() {
@@ -462,7 +475,7 @@ export async function loadExplorer(explicit) {
     $('loadState').innerHTML = `<i class="dot ok"></i>Showing <b>${esc(areaName(state.zone))}</b> · ${refresh ? (asked ? `updated from ENTSO-E (${asked} request${asked === 1 ? '' : 's'})` : 'already up to date') : asked ? `${asked} missing part${asked === 1 ? '' : 's'} fetched` : 'saved data'}`;
     $('loadState').title = tech;
     if (frame.errors?.length) message('error', `Some data could not be loaded (${frame.errors.length}).`, frame.errors);
-    if (frame.missing?.length) message('warn', `<b>Some charts are empty because they need an access key.</b> Without one, only the openly published data (cross-border flows and imbalance) can be shown. Add your ENTSO-E token or the snapshot passphrase in <a href="#" data-goto="settings">Setup</a> to see prices, generation and demand.`, frame.missing);
+    if (frame.missing?.length) message('warn', missingWhy(frame.missing).long, frame.missing);
     const warn = frame.warnings.filter(w => !/no matching data/i.test(w));
     const stale = warn.filter(w => /live update failed/.test(w));
     const slow = warn.filter(w => !stale.includes(w) && /timed out|did not answer|busy|No answer from the relay|HTTP 5\d\d/i.test(w));
@@ -575,8 +588,8 @@ function renderExplorer() {
   renderMap(frame, R, opts);
   loadChoro(frame, R);
   if (empty.length) {
-    const why = !app.loader.client && frame.missing?.length
-      ? ` These need an access key: add it in <a href="#" data-goto="settings">Setup</a>.`
+    const why = frame.missing?.length
+      ? ` ${missingWhy(frame.missing).short}.`
       : ' ENTSO-E has published nothing for them in this zone and period.';
     const n = el(`<div class="nodata"><span class="nodata-icon" aria-hidden="true">∅</span><div><b>No data for:</b> ${empty.map(p => esc(p.title)).join(', ')}.${why}</div></div>`);
     n.querySelectorAll('[data-goto]').forEach(a => { a.onclick = e => { e.preventDefault(); document.querySelector(`#tabs [data-tab=${a.dataset.goto}]`)?.click(); }; });

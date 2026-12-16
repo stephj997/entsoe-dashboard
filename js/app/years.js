@@ -5,7 +5,7 @@ import { localToUtc } from '../core/time.js';
 import { PSR, GROUPS } from '../core/psr.js';
 import { areaLabel } from '../core/areas.js';
 import { INK, legendFilter } from './charts.js';
-import { state, app, displayTz, message } from './main.js';
+import { state, app, displayTz, message, missingWhy } from './main.js';
 import { fmtNum, esc, download } from './format.js';
 
 const $ = id => document.getElementById(id);
@@ -79,7 +79,9 @@ const runKey = () => [state.zone, state.from.slice(5), state.to.slice(5), ref(),
 export function renderYears() {
   yearChips();
   if (!last || last.key !== runKey()) run(); else draw();
+  requestAnimationFrame(() => { if (pendingDraw) draw(); chart?.resize(); }); // the tab is visible now: use its real size
 }
+let pendingDraw = false;
 export function resizeYears() { chart?.resize(); }
 
 /** Totals (MWh) per Balance item for one year's dates, with how complete the data is. */
@@ -90,6 +92,7 @@ async function totals(from, to, group) {
   const start = localToUtc(tz, Date.UTC(y1, m1 - 1, d1));
   const end = localToUtc(tz, Date.UTC(y2, m2 - 1, d2 + 1));
   const frame = await app.loader.load(state.zone, ['gen', 'load', 'flows'], start, end);
+  const missing = frame.missing ?? [];
   const ids = [...frame.cols.keys()].filter(id => /^gen:B\d\d(:cons)?$/.test(id) || id === 'load' || id === 'netflow:total');
   const R = resample(frame, ids, { res: 'day', tz, unit: 'MWh' });
   const hours = R.hours.reduce((a, b) => a + b, 0);
@@ -110,7 +113,7 @@ async function totals(from, to, group) {
       genDays = Math.max(genDays, n);
     }
   }
-  return { out, hours, cover: R.t.length ? genDays / R.t.length : 0 };
+  return { out, hours, cover: R.t.length ? genDays / R.t.length : 0, missing };
 }
 
 async function run() {
@@ -158,7 +161,11 @@ function draw() {
   const u = unitOf();
   const val = (r, n) => (r.out.has(n) ? u.conv(r.out.get(n), r.hours) : null);
   const host = $('yrChart');
+  // drawing into a hidden tab gives a squeezed chart: wait until the tab is shown
+  if (!host.offsetWidth) { pendingDraw = true; return; }
+  pendingDraw = false;
   if (!chart || chart.getDom() !== host) { chart?.dispose(); chart = echarts.init(host); legendFilter(chart); }
+  chart.resize();
   const many = res.length > 2;
   const opt = {
     animationDuration: 300,
@@ -184,10 +191,11 @@ function draw() {
   const pc = v => (Number.isFinite(v) ? `<b class="chg ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${fmtNum(v * 100, 1)} %</b>` : '–');
   const earlier = res.filter(r => r !== L).reverse();
   const cov = res.filter(r => r.cover < 0.95).map(r => `${r.year}: generation data for ${Math.round(r.cover * 100)} % of the days`);
+  const miss = res.flatMap(r => r.missing || []);
   $('yrTable').innerHTML = `<div class="chartbox sumbox"><h4><span class="ttl">Totals</span><span class="sub">${u.energy ? `total ${esc(u.unit)}` : `average ${esc(u.unit)}`} over each year's dates · change = (${L.year} / year) − 1</span><button type="button" class="btn vbtn yr-csv">Download CSV</button></h4>
     <div class="tablewrap"><table class="data stack"><thead><tr><th>Item</th>${res.map(r => `<th>${r.year}<small>${esc(fmtDay(r.from))} → ${esc(fmtDay(r.to))}${r.move ? ` (${r.move > 0 ? '+' : ''}${r.move} d)` : ''}</small></th>`).join('')}${earlier.map(r => `<th>${L.year} vs ${r.year}</th>`).join('')}</tr></thead>
     <tbody>${items.map(n => `<tr><td>${esc(n)}</td>${res.map(r => `<td>${val(r, n) === null ? '–' : fmtNum(val(r, n), Math.abs(val(r, n)) < 10 ? 2 : 0)}</td>`).join('')}${earlier.map(r => `<td>${pc(chg(val(L, n), val(r, n)))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="vnote">Click a legend year to show only that year (Ctrl/Cmd+click for more); click outside the chart for all. Storage (consumption) is pumping, so it is negative; net imports are negative when the zone exported more.${cov.length ? ` <b>Incomplete:</b> ${esc(cov.join('; '))} (missing years may still be downloading, or need your passphrase).` : ''}</p></div>`;
+    <p class="vnote">Click a legend year to show only that year (Ctrl/Cmd+click for more); click outside the chart for all. Storage (consumption) is pumping, so it is negative; net imports are negative when the zone exported more.${cov.length ? ` <b>Incomplete:</b> ${esc(cov.join('; '))}.${miss.length ? ` ${missingWhy(miss).short}.` : ''}` : ''}</p></div>`;
   $('yrTable').querySelector('.yr-csv').onclick = () => {
     const lines = [['item', ...res.map(r => `${r.year} ${u.unit}`), ...earlier.map(r => `${L.year} vs ${r.year} %`)].join(',')];
     for (const n of items) lines.push([`"${n}"`, ...res.map(r => (val(r, n) === null ? '' : val(r, n).toFixed(3))), ...earlier.map(r => { const v = chg(val(L, n), val(r, n)); return Number.isFinite(v) ? (v * 100).toFixed(2) : ''; })].join(','));
