@@ -105,7 +105,8 @@ copy that GitHub downloads for it every night, and gets anything newer live thro
    Each run asks ENTSO-E only for what is new or may have changed: months settled more than 5 days ago are kept as
    they are, while months with missing hours are asked again weekly for up to 90 days after they end.
    Zones in the copy (`snapshot.config.json`, from January 2019): DE_LU, FR, ES, NL, IT and its zones IT_NORD,
-   IT_CNOR, IT_CSUD, IT_SUD, IT_CALA, IT_SICI, IT_SARD, plus DK_1, DK_2, NO_1–NO_5, SE_1–SE_4.
+   IT_CNOR, IT_CSUD, IT_SUD, IT_CALA, IT_SICI, IT_SARD, plus DK_1, DK_2, NO_1–NO_5, SE_1–SE_4, BE, AT, CH, GR, ME,
+   and Germany (DE) and Luxembourg (LU) as countries (their own generation, load and the like; price from DE_LU).
 2. **Live data in the browser, through the Cloudflare relay.** The ENTSO-E API sends no CORS headers, so the
    site sends live requests (with each visitor's own token, never stored) through a small Cloudflare Worker
    (`worker/worker.js`, deployed automatically on every push through Cloudflare Workers Builds using the root

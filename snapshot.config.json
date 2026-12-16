@@ -24,7 +24,13 @@
     "SE_1",
     "SE_2",
     "SE_3",
-    "SE_4"
+    "SE_4",
+    "BE",
+    "LU",
+    "AT",
+    "CH",
+    "GR",
+    "ME"
   ],
   "datasets": [
     "flows",
@@ -47,9 +53,19 @@
       "cap",
       "wsf",
       "hydro"
+    ],
+    "LU": [
+      "gen",
+      "load",
+      "cap",
+      "wsf",
+      "hydro",
+      "flows",
+      "imb",
+      "imbvol"
     ]
   },
-  "_areaDatasets": "Only these datasets for the listed areas. Germany alone (DE): its own generation, load, capacity, forecasts and reservoirs; price, borders, net position and imbalance are those of the DE-LU bidding zone, already saved under DE_LU.",
+  "_areaDatasets": "Only these datasets for the listed areas. Germany alone (DE): its own generation, load, capacity, forecasts and reservoirs; price, borders, net position and imbalance are those of the DE-LU bidding zone, already saved under DE_LU. Luxembourg alone (LU): the same plus its own borders and imbalance; its price and net position are those of DE-LU.",
   "excludeNeighbours": [
     "GB",
     "MD",
