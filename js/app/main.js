@@ -41,7 +41,7 @@ export const app = {
   extraDs: new Set(), // datasets a tool asked for on top of the charts' own (e.g. capacity for the Dunkelflaute search)
   charts: [],
   map: null, // 3D map (three.js), created on first render
-  step: 1, // workflow: 1 Balance (generation mix) only, 2 more details around the chosen moment, 3 export
+  step: 2, // workflow: 2 View data (the charts chosen with the chips), 3 Export
   moment: null, // the hour picked in step 1 (pinned)
   exportOff: new Set(), // charts left out of the step 3 export
 };
@@ -400,11 +400,9 @@ function changed(needsData) {
 }
 
 // ---------------- explorer ----------------
-const TOP = 'gen'; // the Balance chart: alone in step 1, on top in steps 2 and 3
 export function neededDatasets() {
   const ds = new Set();
   for (const p of PANELS) if (state.panels.has(p.id)) p.datasets(state.opts).forEach(d => ds.add(d));
-  PANELS.find(p => p.id === TOP).datasets(state.opts).forEach(d => ds.add(d)); // step 1 of the workflow: Balance
   if (state.tab === 'events' || state.tab === 'stats') ['gen', 'load', 'price', 'cap', 'flows'].forEach(d => ds.add(d));
   app.extraDs.forEach(d => ds.add(d));
   return [...ds];
@@ -412,7 +410,7 @@ export function neededDatasets() {
 
 function initPanels() {
   const box = $('panelChips');
-  box.innerHTML = PANELS.filter(p => p.id !== TOP).map(p => `<button class="chip" data-p="${p.id}">${p.title}</button>`).join('') +
+  box.innerHTML = PANELS.map(p => `<button class="chip" data-p="${p.id}">${p.title}</button>`).join('') +
     '<button class="chip" id="resetZoom" title="Reset zoom">⟲ Reset zoom</button>';
   box.querySelectorAll('[data-p]').forEach(b => {
     b.onclick = () => {
@@ -546,12 +544,11 @@ function renderExplorer() {
   const built = [];
   document.body.dataset.step = app.step;
   for (const p of PANELS) {
-    // step 1: Balance alone; then it stays on top of the charts chosen with the chips
-    if (p.id === TOP || app.step === 1 || !state.panels.has(p.id)) continue;
+    if (!state.panels.has(p.id)) continue; // the charts chosen with the chips (Balance is on by default)
     const b = buildPanel(p.id, R, frame, opts);
     built.push({ p, b });
   }
-  { const pb = PANELS.find(p => p.id === TOP); built.unshift({ p: pb, b: buildPanel(TOP, R, frame, opts) }); }
+  if (!built.length) host.appendChild(el('<div class="nodata"><span class="nodata-icon" aria-hidden="true">＋</span><div><b>No chart selected.</b> Click a chart name above (Balance, Day-ahead price…) to show it.</div></div>'));
   const lastIdx = built.map(x => !!x.b).lastIndexOf(true);
   const empty = built.filter(x => !x.b).map(x => x.p);
   const compact = isCompact();
@@ -759,7 +756,6 @@ function setupPinning(R) {
       const t = chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX);
       let i = 0;
       while (i + 1 < R.t.length && R.t[i + 1] <= t) i++;
-      if (app.step === 1) { jumpTo(R.t[i]); return; } // step 1: the moment chosen opens step 2 around it
       if (pinnedAt !== null) { unpin(); return; }
       pin(R.t[i], R);
     });
@@ -860,7 +856,7 @@ function findMoment(kind) {
 /** Zoom every chart on time t (about 3 days around it at hourly detail) and pin that hour. */
 /** Zoom every chart around local time t (or onto the span [from, to], with a margin) and pin the step that holds t. */
 function jumpTo(t, span) {
-  if (app.step === 1) setStep(2); // the moment opens step 2: the other charts around it
+  if (app.step !== 2) setStep(2);
   const R = app.R; if (!R || !app.charts.length) return;
   if (!document.body.classList.contains('charts-page') && matchMedia('(min-width: 901px)').matches) document.querySelector('#viewBar [data-view=charts]')?.click();
   const step = (R.t[1] - R.t[0]) || 3600e3;
@@ -888,9 +884,8 @@ function exportRange() {
 // ---- the workflow: 1 Balance → 2 more details at that moment → 3 export ----
 function setStep(n) {
   if (n === app.step) return;
-  const rerender = (n === 1) !== (app.step === 1); // steps 2 and 3 show the same charts
   app.step = n;
-  if (rerender) renderExplorer(); else updateFlow();
+  updateFlow(); // View data and Export show the same charts
 }
 const avgOf = a => { let s = 0, k = 0; for (const x of a) if (Number.isFinite(x)) { s += x; k++; } return k ? s / k : NaN; };
 function updateFlow() {
@@ -902,10 +897,7 @@ function updateFlow() {
   if (!R) { msg.textContent = ''; act.innerHTML = ''; return; }
   msg.classList.toggle('facts', app.step === 2);
   const res = R.res === 'month' || R.res === 'year' ? R.res : 'hour';
-  if (app.step === 1) {
-    msg.innerHTML = '<b>Look for an unusual moment</b>: the demand line far above the power plants, big imports (grey), little wind or sun. <b>Click it on the chart</b>, or let <i>Find a moment</i> / <i>Anomalies</i> find it for you.';
-    act.innerHTML = app.moment !== null ? `<button type="button" class="primary" data-go="2">See ${esc(fmtLocal(app.moment, res))} in detail →</button>` : '';
-  } else if (app.step === 2) {
+  if (app.step === 2) {
     const i = app.moment === null ? -1 : R.t.indexOf(app.moment);
     if (i < 0) msg.innerHTML = '<b>Click any chart</b> to pin an hour: every chart then shows its values at that hour.';
     else {
@@ -926,7 +918,7 @@ function updateFlow() {
       if (Number.isFinite(V) && Number.isFinite(L) && L > 0) facts.push(['Wind + solar', `${fmtNum(V / L * 100, 0)}% of demand`]);
       msg.innerHTML = `<b class="fm-when">📌 ${esc(fmtLocal(app.moment, res))}</b>` + facts.map(([k, v, cls, tip]) => `<span class="fm-fact ${cls || ''}"${tip ? ` title="${esc(tip)}"` : ''}><em>${esc(k)}</em> ${esc(v)}</span>`).join('');
     }
-    act.innerHTML = '<button type="button" data-go="1">← Other moment</button><button type="button" class="primary" data-go="3">Export →</button>';
+    act.innerHTML = '<button type="button" class="primary" data-go="3">Export →</button>';
   } else {
     const [lo, hi, zoomed] = zoomExtent();
     const n = R.t.filter(t => t >= lo && t <= hi).length;
@@ -936,11 +928,11 @@ function updateFlow() {
     $('feSets').querySelectorAll('input').forEach(cb => { cb.onchange = () => { if (cb.checked) app.exportOff.delete(cb.value); else app.exportOff.add(cb.value); }; });
     msg.querySelector('[data-all]')?.addEventListener('click', () => $('resetZoom').click());
   }
-  act.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => { const k = +b.dataset.go; if (k === 2 && app.step === 1 && app.moment !== null) jumpTo(app.moment); else setStep(k); }; });
+  act.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => setStep(+b.dataset.go); });
 }
 function initFlow() {
   document.querySelectorAll('#flowBar [data-step]').forEach(b => {
-    b.onclick = () => { const k = +b.dataset.step; if (k === app.step) return; if (k > 1 && app.step === 1 && app.moment !== null) { jumpTo(app.moment); if (k === 3) setStep(3); } else setStep(k); };
+    b.onclick = () => { const k = +b.dataset.step; if (k !== app.step) setStep(k); };
   });
 }
 
