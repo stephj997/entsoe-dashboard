@@ -1033,3 +1033,10 @@ body[data-step="1"] #chartsHead .toolbar { justify-content: flex-end; }
 @media (max-width: 1600px) { .tabs button { padding-left: 9px; padding-right: 9px; } }
 .tabs { overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
+
+/* calendar: month and year drop-downs, « » one year */
+.rp-head { gap: 6px; }
+.rp-jump { flex: 1; display: flex; justify-content: center; gap: 6px; }
+.rp-sel { height: 30px; padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer; }
+.rp-sel:hover { border-color: var(--accent); }
+.rp-pop > .rp-step { display: block; text-align: center; margin: -2px 0 8px; }

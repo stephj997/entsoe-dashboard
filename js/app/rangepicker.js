@@ -44,7 +44,12 @@ export function openRangePicker(anchor, o) {
     const lastM = new Date(next); lastM.setUTCMonth(lastM.getUTCMonth() + 1);
     const canPrev = iso(view - DAY) >= o.min; const canNext = iso(lastM.getTime()) <= o.max;
     const sum = picking ? `<b>${fmt(a)}</b> → <span class="rp-hint">pick the last day</span>` : `<b>${fmt(a)}</b> → <b>${fmt(b)}</b> <span class="rp-n">${nDays(a, b)} day${nDays(a, b) === 1 ? '' : 's'}</span>`;
-    pop.innerHTML = `<div class="rp-head"><button type="button" class="rp-nav" data-nav="-1" aria-label="Previous month"${canPrev ? '' : ' disabled'}>◀</button><span class="rp-step">${picking ? 'Now the last day' : 'Click the first day'}</span><button type="button" class="rp-nav" data-nav="1" aria-label="Next month"${canNext ? '' : ' disabled'}>▶</button></div>
+    // jump straight to a month and year (the left month of the two shown)
+    const vd = new Date(view); const y0 = Number(o.min.slice(0, 4)); const y1 = Number(o.max.slice(0, 4));
+    const years = []; for (let y = y1; y >= y0; y--) years.push(y);
+    const jump = `<span class="rp-jump"><select class="rp-sel" data-sel="m" aria-label="Month">${MONTHS.map((n, i) => `<option value="${i}" ${i === vd.getUTCMonth() ? 'selected' : ''}>${n}</option>`).join('')}</select><select class="rp-sel" data-sel="y" aria-label="Year">${years.map(y => `<option value="${y}" ${y === vd.getUTCFullYear() ? 'selected' : ''}>${y}</option>`).join('')}</select></span>`;
+    pop.innerHTML = `<div class="rp-head"><button type="button" class="rp-nav" data-nav="-12" aria-label="Previous year" title="One year back">«</button><button type="button" class="rp-nav" data-nav="-1" aria-label="Previous month"${canPrev ? '' : ' disabled'}>◀</button>${jump}<button type="button" class="rp-nav" data-nav="1" aria-label="Next month"${canNext ? '' : ' disabled'}>▶</button><button type="button" class="rp-nav" data-nav="12" aria-label="Next year" title="One year forward">»</button></div>
+      <div class="rp-step">${picking ? 'Now click the last day' : 'Click the first day, then the last'}</div>
       <div class="rp-months">${month(view)}${month(next.getTime())}</div>
       <div class="rp-foot"><span class="rp-sum">${sum}</span><button type="button" class="rp-cancel">Cancel</button><button type="button" class="rp-ok primary"${picking ? ' disabled' : ''}>Show</button></div>`;
   };
@@ -64,7 +69,7 @@ export function openRangePicker(anchor, o) {
 
   pop.onclick = e => {
     const t = e.target.closest('button'); if (!t || t.disabled) return;
-    if (t.dataset.nav) { const d = new Date(view); d.setUTCMonth(d.getUTCMonth() + Number(t.dataset.nav)); view = d.getTime(); draw(); return; }
+    if (t.dataset.nav) { const d = new Date(view); d.setUTCMonth(d.getUTCMonth() + Number(t.dataset.nav)); view = clampView(d.getTime()); draw(); return; }
     if (t.dataset.d) {
       const s = t.dataset.d;
       if (!picking || s < a) { a = s; b = s; picking = true; } else { b = s; picking = false; }
@@ -72,6 +77,17 @@ export function openRangePicker(anchor, o) {
     }
     if (t.classList.contains('rp-cancel')) close();
     if (t.classList.contains('rp-ok')) { close(); if (a !== o.from || b !== o.to) o.onPick(a, b); }
+  };
+  // keep the two months shown inside the allowed range
+  const clampView = v => {
+    const lo = Date.UTC(Number(o.min.slice(0, 4)), Number(o.min.slice(5, 7)) - 1, 1);
+    const mx = new Date(parse(o.max)); const hi = Date.UTC(mx.getUTCFullYear(), mx.getUTCMonth() - 1, 1);
+    return Math.max(lo, Math.min(hi, v));
+  };
+  pop.onchange = e => {
+    const sel = e.target.closest('select[data-sel]'); if (!sel) return;
+    const m = Number(pop.querySelector('[data-sel=m]').value); const y = Number(pop.querySelector('[data-sel=y]').value);
+    view = clampView(Date.UTC(y, m, 1)); draw();
   };
   pop.onpointerover = e => {
     if (!picking) return;
