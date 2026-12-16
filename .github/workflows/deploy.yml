@@ -50,7 +50,7 @@ jobs:
     timeout-minutes: 360  # GitHub's maximum; the download stops itself well before (see SNAPSHOT_MINUTES)
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deploy1.outputs.page_url || steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -141,8 +141,15 @@ jobs:
           done
           echo "::warning::artifact still not listed after 5 minutes; trying to deploy anyway"
 
-      - id: deployment
+      - id: deploy1
         if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
+        continue-on-error: true   # GitHub sometimes doesn't find the just-uploaded package for a moment
+        uses: actions/deploy-pages@v4
+      - name: Wait a moment before trying again
+        if: steps.deploy1.outcome == 'failure'
+        run: sleep 45
+      - id: deployment
+        if: steps.deploy1.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
       - name: Start the next run while history is still missing

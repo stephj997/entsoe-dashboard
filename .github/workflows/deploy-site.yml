@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 20
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deploy1.outputs.page_url || steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,5 +55,12 @@ jobs:
             sleep 10
           done
           echo "::warning::artifact still not listed after 5 minutes; trying to deploy anyway"
+      - id: deploy1
+        continue-on-error: true   # GitHub sometimes doesn't find the just-uploaded package for a moment
+        uses: actions/deploy-pages@v4
+      - name: Wait a moment before trying again
+        if: steps.deploy1.outcome == 'failure'
+        run: sleep 45
       - id: deployment
+        if: steps.deploy1.outcome == 'failure'
         uses: actions/deploy-pages@v4
