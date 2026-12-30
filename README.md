@@ -92,10 +92,12 @@ imbalance prices, with hourly detail across days, weeks or months.
 ## How the data gets to the page
 
 The ENTSO-E API sends no CORS headers, so a browser page cannot read it directly. The site therefore reads a
-copy that GitHub downloads for it several times a day, and gets anything newer live through a small Cloudflare relay (point 2).
+copy that GitHub downloads for it every night, and gets anything newer live through a small Cloudflare relay (point 2).
 
-1. **Daily copy** (GitHub Actions, `ENTSOE_API_KEY` secret), scheduled **every 2 hours** (cron `17 1-23/2 * * *`).
-   GitHub delays or skips part of the scheduled runs, so expect several real ones a day, at irregular times. Two parts:
+1. **Daily copy** (GitHub Actions, `ENTSOE_API_KEY` secret), **once a night**, at 00:17 Italian time (01:17 in
+   summer). GitHub delays or skips some scheduled runs, so two spare attempts follow (02:17 and 05:17 UTC); they stop
+   within seconds if the night's copy is already saved (job `tonight`). To change the times, edit the `cron` lines in
+   `.github/workflows/deploy.yml` (UTC). Two parts:
    - **Open, no token needed**: only items on ENTSO-E's *List of Data Available for Free Re-use*
      (CC BY 4.0): cross-border physical flows (12.1.G), imbalance prices (17.1.G), imbalance volumes (17.1.H).
      Borders excluded from that list (GB interconnectors BritNed, IFA, Nemo Link; MD, TR, UA) are dropped.
@@ -136,7 +138,7 @@ copy that GitHub downloads for it several times a day, and gets anything newer l
 
 If the relay can't be reached (company networks often block `*.workers.dev`), the page notices it at start
 (`/health`, 6 s, while the charts already load from the copy), says so once and works from the daily copy only; the
-badge reads *Live: blocked here*. Every run refreshes the recent months of the copy, so at most some hours are missing. A live request that gets no
+badge reads *Live: blocked here*. The nightly run refreshes the recent months of the copy, so only the hours since then are missing. A live request that gets no
 answer never replaces saved data: the saved copy is shown instead.
 
 Chunks fetched live (dataset × zone × month) are cached in the browser (IndexedDB); when the daily copy holds a newer

@@ -3,9 +3,11 @@ name: Snapshot data & deploy site
 on:
   # code changes are published by deploy-site.yml; this workflow downloads data
   schedule:
-    # Every 2 hours, at an odd minute: GitHub delays or skips scheduled runs at busy times (around half of them),
-    # so asking for 12 a day gives several real ones, day and night. Each refreshes the recent months.
-    - cron: '17 1-23/2 * * *'
+    # One download a night. GitHub delays or skips some scheduled runs, so there are two spare attempts:
+    # the "tonight" job below stops them within seconds when the night's download is already saved.
+    - cron: '17 23 * * *'   # 00:17 in Italy (01:17 in summer)
+    - cron: '17 2 * * *'    # spare
+    - cron: '17 5 * * *'    # spare
   workflow_dispatch:
     inputs:
       fetch:
@@ -24,7 +26,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tonight:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.c.outputs.run }}
+    steps:
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # the night starts at 22:00 UTC: is there already a copy saved since then?
+          now=$(date -u +%s); start=$(date -u -d "today 22:00" +%s)
+          if [ "$now" -lt "$start" ]; then start=$((start - 86400)); fi
+          saved=$(gh api "repos/${{ github.repository }}/commits/snapshot-data" --jq .commit.committer.date || true)
+          t=$(date -u -d "${saved:-1970-01-01}" +%s 2>/dev/null || echo 0)
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$t" -ge "$start" ]; then run=false; else run=true; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "last copy saved: $saved; download now: $run"
+
   build-deploy:
+    needs: tonight
+    if: needs.tonight.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 360  # GitHub's maximum; the download stops itself well before (see SNAPSHOT_MINUTES)
     environment:

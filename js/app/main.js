@@ -125,7 +125,7 @@ export function sourceBadge() {
   parts.push(app.relayBlocked ? 'Live: blocked here' : live ? 'Live ✓' : 'Live: off');
   b.textContent = parts.join(' · ');
   b.classList.toggle('live', !!live && !app.relayBlocked);
-  b.title = `Where data comes from. Daily copy: data GitHub downloads several times a day${snap?.encrypted ? (snap.unlocked ? ' (private part unlocked)' : ' (private part locked: enter the passphrase in Setup)') : ''}. Live: fetched on demand from ENTSO-E with your token${live ? '' : ' (not set up)'}.`;
+  b.title = `Where data comes from. Daily copy: data GitHub downloads every night${snap?.encrypted ? (snap.unlocked ? ' (private part unlocked)' : ' (private part locked: enter the passphrase in Setup)') : ''}. Live: fetched on demand from ENTSO-E with your token${live ? '' : ' (not set up)'}.`;
 }
 
 export function rebuildLoader() {
@@ -154,7 +154,7 @@ export async function checkRelay() {
 }
 function relayNote() {
   if (!app.relayBlocked) return;
-  message('info', `<b>Live data is not reachable from this network</b> (the relay ${esc(new URL(app.settings.relayUrl).host)} doesn't answer: company firewalls often block it). Showing your <b>daily copy</b>, which GitHub refreshes several times a day, so only the last few hours can be missing.`);
+  message('info', `<b>Live data is not reachable from this network</b> (the relay ${esc(new URL(app.settings.relayUrl).host)} doesn't answer: company firewalls often block it). Showing your <b>daily copy</b>, which GitHub refreshes every night, so only the hours since then can be missing.`);
 }
 
 // ---------------- URL hash ----------------
