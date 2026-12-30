@@ -5,7 +5,7 @@ import { resample } from '../core/frame.js';
 import { localToUtc } from '../core/time.js';
 import { PSR, GROUPS } from '../core/psr.js';
 import { areaLabel } from '../core/areas.js';
-import { findYoyPeriods, periodSummary, findWeekDrops } from '../core/yoy.js';
+import { findYoyPeriods, periodSummary, findWeekDrops, pairDays } from '../core/yoy.js';
 import { state, app, displayTz, message, goState } from './main.js';
 import { openPeriods } from './periods.js';
 import { fmtNum, esc, download } from './format.js';
@@ -156,7 +156,9 @@ function compRange(year, weekday) {
     from = addDays(from, move);
   }
   const len = Math.round((Date.parse(state.to) - Date.parse(state.from)) / 864e5);
-  return { from, to: addDays(from, len), move };
+  // pair: which day of the other year each day is compared with (same date, or the fixed shift of Match weekdays)
+  const pair = weekday ? Array.from({ length: len + 1 }, (_, i) => i) : pairDays(state.from, from, len + 1);
+  return { from, to: addDays(from, Math.max(...pair)), move, pair };
 }
 
 async function run() {
@@ -181,6 +183,7 @@ async function run() {
       for (const [k, from, to] of [['base', state.from, state.to], ['comp', comp.from, comp.to]]) {
         btn.textContent = `Loading ${areaLabel(z)} ${from.slice(0, 4)}…`;
         const r = await daily_(z, from, to, items);
+        if (k === 'comp') for (const id of Object.keys(r.out)) { const v = r.out[id]; r.out[id] = Float64Array.from(comp.pair, i => v[i] ?? NaN); }
         (data[z] ??= { base: {}, comp: {} })[k] = r.out;
         missing.push(...r.missing);
       }
@@ -192,7 +195,7 @@ async function run() {
 
   const cs = conds.map(c => ({ ...c, agg: ITEM[c.item].agg ?? 'sum' }));
   const { periods, ignored } = findYoyPeriods(data, cs, { days, minDays, zones });
-  const rows = periods.map(p => ({ ...p, from: addDays(state.from, p.a), to: addDays(state.from, p.b), cfrom: addDays(comp.from, p.a), cto: addDays(comp.from, p.b), sum: periodSummary(data, cs, p.a, p.b, zones) }));
+  const rows = periods.map(p => ({ ...p, from: addDays(state.from, p.a), to: addDays(state.from, p.b), cfrom: addDays(comp.from, comp.pair[p.a]), cto: addDays(comp.from, comp.pair[p.b]), sum: periodSummary(data, cs, p.a, p.b, zones) }));
   lastResult = { rows, cs, zones, year, weekday, comp, minDays };
   render(host, lastResult, ignored, missing);
 }

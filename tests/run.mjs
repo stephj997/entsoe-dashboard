@@ -323,5 +323,35 @@ await test('week drops: each week against the one before, all or any condition',
   assert.ok(Math.abs(w[0].sum[0].per.FR + 0.5) < 1e-9);
 });
 
+await test('loader: a newer daily copy replaces what the browser kept', async () => {
+  const { Loader } = await import('../js/core/loader.js');
+  const ch = { id: '2026-12', start: Date.UTC(2026, 11, 1), end: Date.UTC(2027, 0, 1) };
+  const mk = (fetched, id) => ({ fetched, series: [{ id }], warnings: [] });
+  const T = d => Date.UTC(2026, 11, d);
+  const make = (kept, copy, partial = false) => new Loader({
+    store: { get: async () => kept, put: async () => {} },
+    snapshot: { has: () => true, get: async () => copy, fetchedAt: () => copy.fetched, isPartial: () => partial },
+  });
+  const pick = async l => (await l.getChunk('load', 'IT', ch)).series[0].id;
+  assert.equal(await pick(make(mk(T(5), 'old'), mk(T(30), 'copy'))), 'copy');
+  assert.equal(await pick(make(mk(T(31), 'live'), mk(T(30), 'copy'))), 'live'); // fetched live after the copy
+  const final = mk(Date.UTC(2027, 0, 20), 'final');
+  assert.equal(await pick(make(final, mk(Date.UTC(2027, 1, 1), 'copy'))), 'copy');         // late corrections
+  assert.equal(await pick(make(final, mk(Date.UTC(2027, 1, 1), 'copy'), true)), 'final'); // the copy lacks GB borders
+  // the copy was refreshed while the page stayed open
+  const copy = mk(T(10), 'a'); const l = make(null, copy);
+  assert.equal(await pick(l), 'a');
+  l.snapshot.get = async () => mk(T(12), 'b'); l.snapshot.fetchedAt = () => T(12);
+  assert.equal(await pick(l), 'b');
+});
+
+await test('compare years: days are paired by calendar date across 29 February', async () => {
+  const { pairDays } = await import('../js/core/yoy.js');
+  assert.deepEqual(pairDays('2024-02-28', '2023-02-28', 3), [0, 0, 1]); // 28 Feb, 29 Feb → 28 Feb, 1 Mar
+  assert.deepEqual(pairDays('2025-02-28', '2024-02-28', 2), [0, 2]);    // 1 March skips 29 Feb
+  assert.equal(pairDays('2024-01-01', '2023-01-01', 366).at(-1), 364);  // 31 December with 31 December
+  assert.equal(pairDays('2026-12-30', '2025-12-30', 4).at(-1), 3);      // across New Year
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

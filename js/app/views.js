@@ -490,7 +490,8 @@ function goTo(startUtc, endUtc, padHours = 24) {
   const tz = displayTz();
   const a = startUtc - padHours * HOUR; const b = endUtc + padHours * HOUR;
   setTimeout(() => {
-    app.charts[0]?.dispatchAction({ type: 'dataZoom', startValue: a + tzOffset(tz, a), endValue: b + tzOffset(tz, b) });
+    // every chart: they are not all linked (the map's price strip stands alone in the charts view)
+    for (const c of app.charts) c.dispatchAction({ type: 'dataZoom', startValue: a + tzOffset(tz, a), endValue: b + tzOffset(tz, b) });
   }, 60);
 }
 

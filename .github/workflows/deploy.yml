@@ -3,13 +3,9 @@ name: Snapshot data & deploy site
 on:
   # code changes are published by deploy-site.yml; this workflow downloads data
   schedule:
-    # every day at 00:00 Italian time: GitHub schedules in UTC, so both candidates are listed
-    # and the "when" job below keeps the one that is local midnight (summer or winter time)
-    - cron: '0 22 * * *'
-    - cron: '0 23 * * *'
-    # catch-up runs every 3 hours while the history is still being filled in: they publish
-    # only when new data arrived, so once the backlog is done they finish in a minute
-    - cron: '30 */3 * * *'
+    # Every 2 hours, at an odd minute: GitHub delays or skips scheduled runs at busy times (around half of them),
+    # so asking for 12 a day gives several real ones, day and night. Each refreshes the recent months.
+    - cron: '17 1-23/2 * * *'
   workflow_dispatch:
     inputs:
       fetch:
@@ -18,7 +14,7 @@ on:
         default: true
 
 permissions:
-  actions: write   # to start the next run while history is still missing (and to list artifacts)
+  actions: write   # to start the next run while history is still missing, list artifacts and keep the schedule on
   contents: write
   pages: write
   id-token: write
@@ -28,24 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  when:
-    runs-on: ubuntu-latest
-    outputs:
-      run: ${{ steps.c.outputs.run }}
-    steps:
-      - id: c
-        run: |
-          off=$(TZ=Europe/Rome date +%z)   # +0200 in summer (CEST), +0100 in winter (CET)
-          if [ "${{ github.event_name }}" != "schedule" ]; then echo run=true
-          elif [ "${{ github.event.schedule }}" = "0 22 * * *" ] && [ "$off" = "+0200" ]; then echo run=true
-          elif [ "${{ github.event.schedule }}" = "0 23 * * *" ] && [ "$off" = "+0100" ]; then echo run=true
-          elif [ "${{ github.event.schedule }}" = "30 */3 * * *" ]; then echo run=true
-          else echo run=false; fi >> "$GITHUB_OUTPUT"
-          echo "event ${{ github.event_name }} '${{ github.event.schedule }}', Rome offset $off"
-
   build-deploy:
-    needs: when
-    if: needs.when.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 360  # GitHub's maximum; the download stops itself well before (see SNAPSHOT_MINUTES)
     environment:
@@ -81,7 +60,6 @@ jobs:
 
       - name: Download new data from ENTSO-E
         id: snap
-        # data is downloaded by the nightly run, the catch-up runs or a manual run
         if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.fetch)
         env:
           ENTSOE_API_KEY: ${{ secrets.ENTSOE_API_KEY }}
@@ -91,7 +69,7 @@ jobs:
         run: node scripts/snapshot.mjs
 
       - name: Save snapshot data (orphan branch, no history growth)
-        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
+        if: github.event_name != 'schedule' || steps.snap.outputs.fetched != '0'
         run: |
           if [ -f data/manifest.json ]; then
             cd data
@@ -115,22 +93,22 @@ jobs:
           fi
 
       - name: Use the newest code (it may have changed during a long download)
-        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
+        if: github.event_name != 'schedule' || steps.snap.outputs.fetched != '0'
         run: |
           git fetch -q --depth 1 origin main
           git checkout -q FETCH_HEAD -- .
           git log -1 --format='publishing code at %h: %s' FETCH_HEAD
       - name: Make browsers download the new version of every file
-        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
+        if: github.event_name != 'schedule' || steps.snap.outputs.fetched != '0'
         run: node scripts/stamp-version.mjs "$(git rev-parse --short=10 FETCH_HEAD)"
       - uses: actions/configure-pages@v5
-        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
+        if: github.event_name != 'schedule' || steps.snap.outputs.fetched != '0'
       - uses: actions/upload-pages-artifact@v3
-        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
+        if: github.event_name != 'schedule' || steps.snap.outputs.fetched != '0'
         with:
           path: .
       - name: Wait until GitHub lists the uploaded site package
-        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
+        if: github.event_name != 'schedule' || steps.snap.outputs.fetched != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -142,7 +120,7 @@ jobs:
           echo "::warning::artifact still not listed after 5 minutes; trying to deploy anyway"
 
       - id: deploy1
-        if: github.event.schedule != '30 */3 * * *' || steps.snap.outputs.fetched != '0'
+        if: github.event_name != 'schedule' || steps.snap.outputs.fetched != '0'
         continue-on-error: true   # GitHub sometimes doesn't find the just-uploaded package for a moment
         uses: actions/deploy-pages@v4
       - name: Wait a moment before trying again
@@ -151,6 +129,15 @@ jobs:
       - id: deployment
         if: steps.deploy1.outcome == 'failure'
         uses: actions/deploy-pages@v4
+
+      - name: Keep the schedule on
+        # GitHub switches scheduled runs off after 60 days without code changes; switching the workflow
+        # on again (it already is) restarts that count
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/deploy.yml/enable" && echo "schedule confirmed"
 
       - name: Start the next run while history is still missing
         # GitHub may delay or skip scheduled runs; this keeps the backfill going on its own.

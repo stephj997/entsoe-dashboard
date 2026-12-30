@@ -52,11 +52,15 @@ export class Loader {
     const update = this.refresh || this.mode === 'live';
     // a chunk saved by a request that failed (no series, only warnings) is no data at all: skip it
     const ok = e => e && !(e.series?.length === 0 && e.warnings?.length);
-    const m0 = this.mem.get(key); const m = ok(m0) ? m0 : null;
+    // The daily copy may have been refreshed since a chunk was kept here (weeks ago, in the browser): the newer
+    // one wins, unless it lacks borders that can't be published openly (GB) and this one is final.
+    const snapAt = this.snapshot && this.mode !== 'live' && this.snapshot.has(key) ? this.snapshot.fetchedAt(key) : 0;
+    const current = e => (e && (e.fetched >= snapAt || (e.fetched >= chunk.end + SETTLED_AFTER && this.snapshot.isPartial?.(key))) ? e : null);
+    const m0 = this.mem.get(key); const m = current(ok(m0) ? m0 : null);
     if (m && (this.fresh(m, chunk) || !live || !update)) { this.stats.mem++; return m; }
 
     if (this.store && this.mode !== 'live') {
-      const c0 = await this.store.get(key).catch(() => null); const c = ok(c0) ? c0 : null;
+      const c0 = await this.store.get(key).catch(() => null); const c = current(ok(c0) ? c0 : null);
       if (c && (this.fresh(c, chunk) || !live || !update)) { this.mem.set(key, c); this.stats.cache++; return c; }
     }
     if (this.snapshot && this.mode !== 'live' && this.snapshot.has(key)) {
@@ -68,12 +72,14 @@ export class Loader {
       }
     }
     if (!live) {
-      // fall back to a stale snapshot if any
-      if (this.snapshot?.has(key)) {
+      // the copy could not be read just now (or "Live only" without access): anything kept here beats nothing
+      if (this.snapshot?.has(key) && this.mode === 'live') {
         const s = await this.snapshot.get(key).catch(() => null);
         if (s) { this.stats.snapshot++; return s; }
       }
-      return null;
+      if (ok(m0)) return m0;
+      const old = this.store ? await this.store.get(key).catch(() => null) : null;
+      return ok(old) ? old : null;
     }
     let data;
     try {

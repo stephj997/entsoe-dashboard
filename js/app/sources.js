@@ -58,8 +58,13 @@ export class Snapshot {
   async init() {
     try {
       const r = await fetch(this.base + 'manifest.json', { cache: 'no-cache' });
-      if (r.ok) this.manifest = await r.json();
-    } catch { /* no snapshot */ }
+      if (r.ok) {
+        const m = await r.json();
+        // the passphrase was changed since: the key in use no longer opens the files
+        if (this.key && m.crypto?.salt !== this.manifest?.crypto?.salt) this.key = null;
+        this.manifest = m;
+      }
+    } catch { /* no snapshot, or offline: keep the one we have */ }
     return this;
   }
   hasPrivate() { return !!this.manifest?.crypto && Object.keys(this.manifest.enc || {}).length > 0; }
@@ -76,7 +81,8 @@ export class Snapshot {
   async get(key) {
     const enc = this.isEncrypted(key);
     if (enc && !this.key) return null;
-    const r = await fetch(`${this.base}chunks/${key}.json.gz${enc ? '.enc' : ''}`);
+    // the download date in the address: a refreshed file is never served from the browser's old copy
+    const r = await fetch(`${this.base}chunks/${key}.json.gz${enc ? '.enc' : ''}?t=${this.fetchedAt(key)}`);
     if (!r.ok) return null;
     let buf = new Uint8Array(await r.arrayBuffer());
     if (enc) buf = await decryptBytes(this.key, buf);

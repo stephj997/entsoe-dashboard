@@ -39,8 +39,14 @@ function rangeFor(year) {
     if (move > 3) move -= 7;
     from = addDays(from, move);
   }
-  const len = Math.round((Date.parse(state.to) - Date.parse(state.from)) / 864e5);
-  return { from, to: addDays(from, len), move };
+  if ($('yrWeekday').checked) {
+    const len = Math.round((Date.parse(state.to) - Date.parse(state.from)) / 864e5);
+    return { from, to: addDays(from, len), move };
+  }
+  // same calendar dates: the end by date too, not by length (a leap year would lose 31 December)
+  const [, m2, d2] = state.to.split('-').map(Number);
+  const y2 = year + Number(state.to.slice(0, 4)) - leftYear();
+  return { from, to: `${y2}-${String(m2).padStart(2, '0')}-${String(m2 === 2 && d2 === 29 && !isLeap(y2) ? 28 : d2).padStart(2, '0')}`, move };
 }
 
 export function initYears() {
@@ -117,7 +123,9 @@ async function totals(from, to, group) {
   return { out, hours, cover: R.t.length ? genDays / R.t.length : 0, missing };
 }
 
+let runSeq = 0;
 async function run() {
+  const seq = ++runSeq; const key = runKey(); // a newer choice replaces this one, even if it finishes first
   const list = [...new Set([...(years || []), ref()])].sort((a, b) => a - b); // oldest first: bars read left to right in time
   const group = $('yrGroup').checked;
   const btn = $('yrLoad'); btn.disabled = true;
@@ -127,17 +135,19 @@ async function run() {
       btn.textContent = `Loading ${y}…`;
       const r = rangeFor(y);
       res.push({ year: y, ...r, ...(await totals(r.from, r.to, group)) });
+      if (seq !== runSeq) return;
     }
   } catch (e) {
+    if (seq !== runSeq) return;
     message('error', 'Generation by year: some data could not be loaded. Try again in a moment.', [e.message]);
     return;
-  } finally { btn.disabled = false; btn.textContent = 'Compare'; }
+  } finally { if (seq === runSeq) { btn.disabled = false; btn.textContent = 'Compare'; } }
   // the items, in the Balance chart's order: demand, generation groups/types, storage pumping, imports
   const names = new Set(res.flatMap(r => [...r.out.keys()]));
   const order = n => n === 'Demand' ? -2 : n === 'Net imports' ? 1e4 : n === 'Storage (consumption)' ? 9e3
     : group ? (GROUPS[n]?.order ?? 50) : (Object.values(PSR).find(p => p.name === n)?.order ?? 50);
   const items = [...names].sort((a, b) => order(a) - order(b));
-  last = { key: runKey(), res, items, group };
+  last = { key, res, items, group };
   draw();
 }
 

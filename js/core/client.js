@@ -23,7 +23,8 @@ export function relayTransport(relayUrl, token) {
 }
 
 export function directTransport(token, url = ENTSOE_URL) {
-  return params => fetch(`${url}?${new URLSearchParams({ ...params, securityToken: token })}`);
+  // a request that hangs would hold up the whole download: give up after 2 minutes (it is retried)
+  return params => fetch(`${url}?${new URLSearchParams({ ...params, securityToken: token })}`, { signal: AbortSignal.timeout(120_000) });
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -41,9 +42,12 @@ class Limiter {
     while (this.active >= this.concurrency) await new Promise(r => this.queue.push(r));
     this.active++;
     try {
-      const now = Date.now();
-      this.stamps = this.stamps.filter(t => now - t < 60_000);
-      if (this.stamps.length >= this.perMinute) await sleep(60_000 - (now - this.stamps[0]) + 50);
+      for (;;) { // check again after waiting: several requests may have been waiting for the same slot
+        const now = Date.now();
+        this.stamps = this.stamps.filter(t => now - t < 60_000);
+        if (this.stamps.length < this.perMinute) break;
+        await sleep(60_000 - (now - this.stamps[0]) + 50);
+      }
       this.stamps.push(Date.now());
       return await fn();
     } finally {
@@ -84,11 +88,14 @@ export class EntsoeClient {
     try {
       res = await this.transport(params);
     } catch (e) {
-      throw new EntsoeError('No answer from the relay (connection dropped or timed out): ' + e.message, { retryable: true });
+      throw new EntsoeError('No answer (connection dropped or timed out): ' + e.message, { retryable: true });
     }
     this.requestCount++;
     const ctype = res.headers.get('content-type') || '';
-    const buf = new Uint8Array(await res.arrayBuffer());
+    let buf;
+    try { buf = new Uint8Array(await res.arrayBuffer()); } catch (e) {
+      throw new EntsoeError('The answer was cut off: ' + e.message, { retryable: true });
+    }
     const isZip = buf.length > 3 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03;
     if (isZip) {
       const files = unzipSync(buf);

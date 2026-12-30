@@ -59,13 +59,12 @@ function lineSeries(R, name, values, color, extra = {}) {
   const coarse = COARSE.has(R.res);
   const { lineStyle, glow, ...rest } = extra;
   // "glow": luminous line with a fading gradient under it (main single-series panels)
-  const glowStyle = glow && /^#/.test(color) ? {} : {};
   const glowArea = glow && /^#/.test(color) && typeof echarts !== 'undefined' && !rest.areaStyle
     ? { areaStyle: { origin: 'start', color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: alpha(color, 0.14) }, { offset: 1, color: alpha(color, 0) }]) } } : {};
   return {
     name, type: 'line', data: pairs(R, values, { step: !coarse }), step: coarse ? false : 'end', showSymbol: false,
     symbolSize: 8, itemStyle: { color }, connectNulls: false, emphasis: { disabled: true },
-    ...glowArea, ...rest, lineStyle: { width: 2, color, ...glowStyle, ...(lineStyle || {}) },
+    ...glowArea, ...rest, lineStyle: { width: 2, color, ...(lineStyle || {}) },
   };
 }
 
@@ -232,34 +231,6 @@ export function buildPanel(panelId, R, frame, opts) {
       if (opts.fcst && c('load:fcst')) series.push(lineSeries(R, 'Load forecast', v('load:fcst'), '#6a4ce2', { z: 5, lineStyle: { width: 1.2, type: 'dashed' } }));
       opt.series = series;
       return { option: opt, ids: [...genIds, netId, 'load', 'load:fcst'].filter(c), sub: `${unit} · stacked by production type` };
-    }
-
-    case 'balance': {
-      const L = v('load'); const G = v('gen:total');
-      if (!L || !G) return null;
-      const unit = c('load').unit;
-      const opt = baseOption(R, { unit, slider: opts.slider });
-      const n = R.t.length;
-      const base = new Float64Array(n); const short = new Float64Array(n); const sur = new Float64Array(n);
-      for (let i = 0; i < n; i++) {
-        const l = L[i]; const g = G[i];
-        if (Number.isNaN(l) || Number.isNaN(g)) { base[i] = short[i] = sur[i] = NaN; continue; }
-        base[i] = Math.min(l, g); short[i] = Math.max(l - g, 0); sur[i] = Math.max(g - l, 0);
-      }
-      // the gap between the two lines, as a band: red where demand is above production, green where below
-      const band = (name, vals, color) => ({ ...lineSeries(R, name, vals, color, { stack: 'bal', lineStyle: { width: 0 }, areaStyle: { color, opacity: 0.38 } }), stackStrategy: 'all' });
-      opt.series = [
-        { ...lineSeries(R, '', base, 'rgba(0,0,0,0)', { stack: 'bal', lineStyle: { width: 0 } }), stackStrategy: 'all', legendHoverLink: false },
-        band('Shortfall · imported', short, '#ef5350'),
-        band('Surplus · exported', sur, '#2fbf71'),
-        lineSeries(R, 'Domestic production', G, '#e8892b', { z: 4, lineStyle: { width: 1.8 } }),
-        lineSeries(R, 'Demand', L, INK.primary, { z: 5, lineStyle: { width: 2 } }),
-      ];
-      opt.legend = { ...opt.legend, data: ['Demand', 'Domestic production', 'Shortfall · imported', 'Surplus · exported'] };
-      let lo = Infinity; for (const x of base) if (x < lo) lo = x;
-      if (Number.isFinite(lo) && lo > 0) opt.yAxis.min = Math.floor(lo * 0.9 / 1000) * 1000; // the lines fill the height: the gap is what matters
-      opt.tooltip.formatter = (f => ps => f(ps.filter(x => !/^(Shortfall|Surplus)/.test(x.seriesName) || x.value[1] > 0)))(opt.tooltip.formatter); // only the band that applies
-      return { option: opt, ids: ['load', 'gen:total'].filter(c), sub: `${unit} · red: demand above production · green: surplus` };
     }
 
     case 'price': {
@@ -484,8 +455,9 @@ export function legendFilter(chart, { scope = null, onChange = null } = {}) {
   chart.getDom().addEventListener('contextmenu', e => { if (e.ctrlKey) e.preventDefault(); });
   chart.on('legendselectchanged', e => {
     // Charts linked for the cursor also pass each legend click on to one another: here the click came
-    // from another chart, so this one keeps its own filter (each chart's legend is independent)
-    if (!downTarget || !chart.getDom().contains(downTarget)) { applyLegend(chart, chart.__legendOnly, true); return; }
+    // from another chart, so this one keeps its own filter (each chart's legend is independent), unless the
+    // charts share one filter (scope: the years of Compare periods), where every chart follows the click
+    if (!downTarget || !(chart.__scope ?? chart.getDom()).contains(downTarget)) { applyLegend(chart, chart.__legendOnly, true); return; }
     const name = e.name;
     const cur = chart.__legendOnly ? new Set(chart.__legendOnly) : null;
     let only;

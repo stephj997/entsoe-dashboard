@@ -412,7 +412,7 @@
             <label class="toggle-row"><input type="checkbox" id="remember"> <span>Remember on this device <small>stored in this browser only</small></span></label>
             <details class="advanced" id="setupAdvanced">
               <summary>Live data with your own ENTSO-E token</summary>
-              <p class="card-sub">The site reads the copy GitHub downloads every night. For the very latest hours, or zones and years not in that copy, paste your ENTSO-E token: requests go through your Cloudflare relay (already filled in) and fall back to the nightly copy if ENTSO-E is slow. Alternative: run <code>npm start</code> in the project folder on your computer and open <a href="http://localhost:8787" target="_blank" rel="noopener">http://localhost:8787</a>.</p>
+              <p class="card-sub">The site reads the copy GitHub downloads several times a day. For the very latest hours, or zones and years not in that copy, paste your ENTSO-E token: requests go through your Cloudflare relay (already filled in) and fall back to the nightly copy if ENTSO-E is slow. Alternative: run <code>npm start</code> in the project folder on your computer and open <a href="http://localhost:8787" target="_blank" rel="noopener">http://localhost:8787</a>.</p>
               <div class="field"><label for="relayUrl">Relay URL</label><input id="relayUrl" placeholder="https://entsoe-relay.stefano-jiang97.workers.dev"></div>
               <div class="field"><label for="token">ENTSO-E API token</label><input id="token" type="password" autocomplete="off" placeholder="paste your security token"></div>
               <div class="btnrow">
@@ -427,7 +427,7 @@
           </div>
           <div class="card setup-snap">
             <h3>Published snapshot</h3>
-            <p class="card-sub">The copy of ENTSO-E data that GitHub downloads every night at 00:00 (Italian time), so pages open fast without a token.</p>
+            <p class="card-sub">The copy of ENTSO-E data that GitHub downloads several times a day, so pages open fast without a token.</p>
             <div id="snapInfo" class="snapinfo">Checking…</div>
           </div>
           <details class="card prose setup-steps">

@@ -8,6 +8,20 @@
 //   'each' = must hold in every zone that has the item; 'all' = on the zones added together.
 //   pct = minimum size of the change in % (0 = any change in that direction).
 
+/**
+ * The day of another year each day is compared with, as an index into that year's days (which start at `cfrom`):
+ * the same calendar date, so 29 February never shifts the days after it (29 Feb is paired with 28 Feb).
+ */
+export function pairDays(from, cfrom, n) {
+  const DAY = 864e5; const a0 = Date.parse(from + 'T00:00:00Z'); const c0 = Date.parse(cfrom + 'T00:00:00Z');
+  const dy = new Date(c0).getUTCFullYear() - new Date(a0).getUTCFullYear();
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(a0 + i * DAY); const y = d.getUTCFullYear() + dy; const m = d.getUTCMonth();
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    return Math.round((Date.UTC(y, m, Math.min(d.getUTCDate(), last)) - c0) / DAY);
+  });
+}
+
 /** Total (or mean) of one item over days [a, b] in one zone and year; NaN if a day is missing. */
 function windowValue(arr, a, b, agg) {
   if (!arr) return NaN;

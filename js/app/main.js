@@ -125,7 +125,7 @@ export function sourceBadge() {
   parts.push(app.relayBlocked ? 'Live: blocked here' : live ? 'Live ✓' : 'Live: off');
   b.textContent = parts.join(' · ');
   b.classList.toggle('live', !!live && !app.relayBlocked);
-  b.title = `Where data comes from. Daily copy: data GitHub downloads every night${snap?.encrypted ? (snap.unlocked ? ' (private part unlocked)' : ' (private part locked: enter the passphrase in Setup)') : ''}. Live: fetched on demand from ENTSO-E with your token${live ? '' : ' (not set up)'}.`;
+  b.title = `Where data comes from. Daily copy: data GitHub downloads several times a day${snap?.encrypted ? (snap.unlocked ? ' (private part unlocked)' : ' (private part locked: enter the passphrase in Setup)') : ''}. Live: fetched on demand from ENTSO-E with your token${live ? '' : ' (not set up)'}.`;
 }
 
 export function rebuildLoader() {
@@ -139,13 +139,14 @@ export function rebuildLoader() {
 /** Some networks (company firewalls) block the relay. Ask it once; if it doesn't answer, use the
  * saved daily copy only, instead of waiting for every live request to time out. */
 export async function checkRelay() {
-  const url = app.settings.relayUrl;
-  if (!app.loader?.client || !url) return true;
+  const url = app.settings.relayUrl; const loader = app.loader;
+  if (!loader?.client || !url) return true;
   try {
     const r = await fetch(url.replace(/\/+$/, '') + '/health', { signal: AbortSignal.timeout(6000), cache: 'no-store' });
     if (r.ok) return true;
   } catch { /* blocked, offline or timed out */ }
-  app.loader.client = null;
+  if (app.loader !== loader) return false; // the settings changed meanwhile
+  loader.client = null;
   app.relayBlocked = true;
   sourceBadge();
   relayNote();
@@ -153,7 +154,7 @@ export async function checkRelay() {
 }
 function relayNote() {
   if (!app.relayBlocked) return;
-  message('info', `<b>Live data is not reachable from this network</b> (the relay ${esc(new URL(app.settings.relayUrl).host)} doesn't answer: company firewalls often block it). Showing your <b>daily copy</b>, which GitHub refreshes every 3 hours, so only the last few hours can be missing.`);
+  message('info', `<b>Live data is not reachable from this network</b> (the relay ${esc(new URL(app.settings.relayUrl).host)} doesn't answer: company firewalls often block it). Showing your <b>daily copy</b>, which GitHub refreshes several times a day, so only the last few hours can be missing.`);
 }
 
 // ---------------- URL hash ----------------
@@ -262,6 +263,7 @@ function initSidebar() {
     for (const b of document.querySelectorAll('#viewBar [data-view]')) b.setAttribute('aria-selected', String((b.dataset.view === 'charts') === on));
     if (on === document.body.classList.contains('charts-page')) return;
     document.body.classList.toggle('charts-page', on);
+    if (!on && app.mapStale && app.frame && state.tab === 'explorer') { renderCurrent(); return; } // first look at the map: draw it now
     if (app.strip && !app.strip.isDisposed?.()) app.strip.group = on ? 'strip' : 'explorer'; // a hidden strip would misplace the shared cursor
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))); // charts and map take their new size
   };
@@ -442,7 +444,9 @@ export async function loadExplorer(explicit) {
     renderCurrent();
     return;
   }
-  const refresh = live && String(explicit).startsWith('refresh');
+  const asksNew = String(explicit).startsWith('refresh');
+  if (asksNew) { await app.snapshot.init(); if (seq !== loadSeq) return; sourceBadge(); } // a newer daily copy may be out
+  const refresh = live && asksNew;
   if (refresh && days > 400 && explicit !== 'refresh-confirmed') {
     const reqs = estimateRequests(dsIds, start, end);
     const b = message('warn', `This period is ${Math.round(days)} days: up to ~${reqs} API requests if nothing is cached. <button class="linkbtn">Load anyway</button>`);
@@ -470,13 +474,13 @@ export async function loadExplorer(explicit) {
     const tech = `${dsIds.length} dataset(s), ${frame.cols.size} series. Chunks from ${used.map(([k, n]) => `${k === 'mem' ? 'memory' : k}: ${n}`).join(', ') || '–'}.`;
     $('loadInfo').textContent = '';
     const asked = st.live - before.live;
-    $('loadState').innerHTML = `<i class="dot ok"></i>Showing <b>${esc(areaName(state.zone))}</b> · ${refresh ? (asked ? `updated from ENTSO-E (${asked} request${asked === 1 ? '' : 's'})` : 'already up to date') : asked ? `${asked} missing part${asked === 1 ? '' : 's'} fetched` : 'saved data'}`;
+    $('loadState').innerHTML = `<i class="dot ok"></i>Showing <b>${esc(areaName(state.zone))}</b> · ${refresh ? (asked ? `updated from ENTSO-E (${asked} request${asked === 1 ? '' : 's'})` : 'already up to date') : asksNew ? `daily copy of ${esc(new Date(app.snapshot.manifest?.generated ?? Date.now()).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}` : asked ? `${asked} missing part${asked === 1 ? '' : 's'} fetched` : 'saved data'}`;
     $('loadState').title = tech;
     if (frame.errors?.length) message('error', `Some data could not be loaded (${frame.errors.length}).`, frame.errors);
-    if (frame.missing?.length) message('warn', missingWhy(frame.missing).long, frame.missing);
+    if (frame.missing?.length && !app.checkingRelay) message('warn', missingWhy(frame.missing).long, frame.missing);
     const warn = frame.warnings.filter(w => !/no matching data/i.test(w));
     const stale = warn.filter(w => /live update failed/.test(w));
-    const slow = warn.filter(w => !stale.includes(w) && /timed out|did not answer|busy|No answer from the relay|HTTP 5\d\d/i.test(w));
+    const slow = warn.filter(w => !stale.includes(w) && /timed out|did not answer|busy|No answer|cut off|HTTP 5\d\d/i.test(w));
     const other = warn.filter(w => !stale.includes(w) && !slow.includes(w));
     if (stale.length) message('info', `ENTSO-E didn't respond for ${stale.length} part(s) of this period, so older saved data is shown there.`, stale);
     // the daily copy has these series but stays locked without the passphrase: say so
@@ -582,8 +586,9 @@ function renderExplorer() {
   if (win) requestAnimationFrame(() => app.charts.forEach(c => c.resize())); // rows share the height: size each chart once all are in
   zoomInfo();
   app.anomalies?.refresh(); // new data: search again if the panel is open
-  renderMap(frame, R, opts);
-  loadChoro(frame, R);
+  // the map (3D library, every zone's data to colour it) is drawn only while it can be seen
+  app.mapStale = mapHidden();
+  if (!app.mapStale) { renderMap(frame, R, opts); loadChoro(frame, R); } else choroToken++;
   if (empty.length) {
     const why = frame.missing?.length
       ? ` ${missingWhy(frame.missing).short}.`
@@ -615,6 +620,9 @@ function renderExplorer() {
     chart.on('finished', () => { if (!chart.__markedOnce) { chart.__markedOnce = true; markMapHour(); } });
   }
 }
+
+/** Wide screens in the charts view: the map is not on the page. */
+const mapHidden = () => wideMq.matches && document.body.classList.contains('charts-page');
 
 // ---- 3D map + its own time strip, aligned with the charts (same grid margins and time axis) ----
 function renderMap(frame, R, opts) {
@@ -660,12 +668,13 @@ async function loadChoro(frame, R) {
   // only zones with a saved copy (no API calls just to colour the map)
   const zones = [...new Set(snapAreas)].filter(z => z !== state.zone && AREA_BY_KEY[z]);
   const { start, end } = rangeUtc(state.zone);
+  const saved = Object.create(app.loader, { client: { value: null } }); // the same loader without live access
   map.setChoro({ ...out }, zones.length ? `loading 0/${zones.length}` : '');
   let k = 0;
   for (const z of zones) {
     if (my !== choroToken) return;
     try {
-      const f = await app.loader.load(z, ['price', 'gen', 'flows'], start, end);
+      const f = await saved.load(z, ['price', 'gen', 'flows'], start, end);
       if (my !== choroToken) return;
       const Rz = resampleFor(f, idsOf(f), state.zone);
       if (pick(Rz)) out[z] = { R: Rz };
@@ -754,9 +763,9 @@ function setupPinning(R) {
       if (down && Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) > 4) return; // a drag (zoom), not a click
       if (!chart.containPixel({ gridIndex: 0 }, [e.offsetX, e.offsetY])) return; // legend, title, slider…
       const t = chart.convertFromPixel({ xAxisIndex: 0 }, e.offsetX);
-      let i = 0;
-      while (i + 1 < R.t.length && R.t[i + 1] <= t) i++;
       if (pinnedAt !== null) { unpin(); return; }
+      let i = 0;
+      while (i + 1 < R.t.length && Math.abs(R.t[i + 1] - t) <= Math.abs(R.t[i] - t)) i++; // the nearest hour: the one the values box shows
       pin(R.t[i], R);
     });
   }
@@ -881,7 +890,7 @@ function exportRange() {
   download(`${state.zone}_${day(R.t[rows[0]] ?? lo)}_${day(R.t[rows.at(-1)] ?? hi)}_${R.res}.csv`, csvWide([{ zone: state.zone, R, ids }], meta, csvStyle(), rows), 'text/csv;charset=utf-8');
 }
 
-// ---- the workflow: 1 Balance → 2 more details at that moment → 3 export ----
+// ---- the workflow: 2 View data → 3 Export ----
 function setStep(n) {
   if (n === app.step) return;
   app.step = n;
@@ -994,13 +1003,27 @@ async function boot() {
   await app.snapshot.init();
   if (app.settings.passphrase) await app.snapshot.unlock(app.settings.passphrase);
   rebuildLoader();
-  await checkRelay();
+  // With a daily copy, the charts don't wait for the relay's answer (6 s when a company network blocks it):
+  // they start from the copy, and whatever it lacks is fetched as soon as live access is confirmed.
+  const loader = app.loader; const client = loader.client;
+  const relay = checkRelay();
+  const early = client && app.snapshot.manifest && app.settings.mode !== 'live';
+  if (early) loader.client = null; else await relay;
   views.init();
   initPeriods();
   initYears();
   document.querySelectorAll('select').forEach(sel => enhanceSelect(sel, { flags: sel.id === 'zone' }));
   writeHash();
-  if (app.loader.client || app.snapshot.manifest) loadExplorer(false);
+  if (early) {
+    app.checkingRelay = true;
+    const first = loadExplorer(false);
+    relay.then(async ok => {
+      app.checkingRelay = false;
+      if (ok && app.loader === loader) loader.client = client;
+      await first;
+      if (app.frame?.missing?.length) loadExplorer(false); // now with live access, or saying why it is missing
+    });
+  } else if (app.loader.client || app.snapshot.manifest) loadExplorer(false);
   else {
     renderCurrent();
     message('info', 'Welcome! To load data, open <a href="#" data-goto="settings">Setup</a> and paste your own ENTSO-E API token. Without a token, only the published cross-border flows and imbalance data (CC BY 4.0) are available. If you set up a private snapshot, enter its passphrase there too.');

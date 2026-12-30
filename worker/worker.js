@@ -16,7 +16,7 @@ function corsHeaders(origin) {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'X-Entsoe-Token',
-    'Access-Control-Expose-Headers': 'X-Relay-Cache, Content-Type',
+    'Access-Control-Expose-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -33,14 +33,8 @@ function json(body, status, extra = {}) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...extra } });
 }
 
-// periodEnd=YYYYMMDDHHmm → ms
-function periodEndMs(p) {
-  if (!/^\d{12}$/.test(p || '')) return NaN;
-  return Date.UTC(+p.slice(0, 4), +p.slice(4, 6) - 1, +p.slice(6, 8), +p.slice(8, 10), +p.slice(10, 12));
-}
-
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get('Origin') || '';
     // Accept entries like "stephj997.github.io", "https://stephj997.github.io/" or
@@ -62,20 +56,9 @@ export default {
     const params = new URLSearchParams(url.search);
     params.delete('securityToken');
     if (!params.get('documentType')) return json({ error: 'documentType is required' }, 400, cors);
-    params.sort();
 
-    // Edge cache (shared across tokens: the data is public). Effective on custom domains;
-    // on *.workers.dev the cache API is a no-op, which is harmless.
-    const cacheKey = new Request(`https://entsoe-relay.cache/api?${params}`);
-    const cache = caches.default;
-    const hit = await cache.match(cacheKey);
-    if (hit) {
-      const r = new Response(hit.body, hit);
-      Object.entries(cors).forEach(([k, v]) => r.headers.set(k, v));
-      r.headers.set('X-Relay-Cache', 'HIT');
-      return r;
-    }
-
+    // Nothing is kept here, neither tokens nor answers: a cache shared between users could hand ENTSO-E data
+    // that is not free to re-use to someone without a valid token of their own.
     const upstreamUrl = `${UPSTREAM}?${params}&securityToken=${encodeURIComponent(token)}`;
     // Answer within 45 s even when ENTSO-E is slow: browsers (Safari in particular) drop
     // long requests with a bare "Load failed"; a 504 with CORS headers can be retried.
@@ -93,16 +76,8 @@ export default {
 
     const headers = new Headers(cors);
     headers.set('Content-Type', upstream.headers.get('Content-Type') || 'application/xml');
-    headers.set('X-Relay-Cache', 'MISS');
     const body = await upstream.arrayBuffer();
 
-    if (upstream.ok) {
-      const end = periodEndMs(params.get('periodEnd'));
-      const settled = Number.isFinite(end) && end < Date.now() - 5 * 86_400_000;
-      const ttl = settled ? 30 * 86_400 : 900;
-      const toCache = new Response(body, { status: 200, headers: { 'Content-Type': headers.get('Content-Type'), 'Cache-Control': `public, max-age=${ttl}` } });
-      ctx.waitUntil(cache.put(cacheKey, toCache));
-    }
     return new Response(body, { status: upstream.status, headers });
   },
 };

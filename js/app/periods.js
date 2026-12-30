@@ -106,7 +106,9 @@ export function openPeriods({ year, weekday = false, metric = 'gen' }) {
 
 export function resizePeriods() { charts.forEach(c => c.resize()); }
 
+let runSeq = 0;
 async function run() {
+  const seq = ++runSeq; const key = runKey(); // a newer choice replaces this one, even if it finishes first
   const panel = PANELS.find(p => p.id === $('perMetric').value);
   const Y = baseYear();
   const list = [Y, ...[...years].sort((a, b) => b - a)]; // most recent first
@@ -125,15 +127,17 @@ async function run() {
       const start = localToUtc(tz, Date.UTC(y1, m1 - 1, d1));
       const end = localToUtc(tz, Date.UTC(y2, m2 - 1, d2 + 1));
       const frame = await app.loader.load(state.zone, ds, start, end);
+      if (seq !== runSeq) return;
       Rs.push({ year: list[k], dy, frame, R: resampleFor(frame), from, to, move });
     }
   } catch (e) {
+    if (seq !== runSeq) return;
     message('error', `Couldn't load ${esc(String(list[Rs.length]))} for the comparison. Check your connection and try again in a moment.`, [e.message]);
     return;
   } finally {
-    btn.disabled = false; btn.textContent = 'Compare';
+    if (seq === runSeq) { btn.disabled = false; btn.textContent = 'Compare'; }
   }
-  last = { key: runKey(), panel, years: list, Rs };
+  last = { key, panel, years: list, Rs };
   draw();
 }
 

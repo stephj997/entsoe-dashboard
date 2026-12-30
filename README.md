@@ -92,11 +92,10 @@ imbalance prices, with hourly detail across days, weeks or months.
 ## How the data gets to the page
 
 The ENTSO-E API sends no CORS headers, so a browser page cannot read it directly. The site therefore reads a
-copy that GitHub downloads for it every night, and gets anything newer live through a small Cloudflare relay (point 2).
+copy that GitHub downloads for it several times a day, and gets anything newer live through a small Cloudflare relay (point 2).
 
-1. **Nightly snapshot** (GitHub Actions, `ENTSOE_API_KEY` secret), every day at **00:00 Italian time**
-   (the workflow is scheduled at 22:00 and 23:00 UTC and runs only the one that is local midnight, so it follows
-   summer and winter time). Two parts:
+1. **Daily copy** (GitHub Actions, `ENTSOE_API_KEY` secret), scheduled **every 2 hours** (cron `17 1-23/2 * * *`).
+   GitHub delays or skips part of the scheduled runs, so expect several real ones a day, at irregular times. Two parts:
    - **Open, no token needed**: only items on ENTSO-E's *List of Data Available for Free Re-use*
      (CC BY 4.0): cross-border physical flows (12.1.G), imbalance prices (17.1.G), imbalance volumes (17.1.H).
      Borders excluded from that list (GB interconnectors BritNed, IFA, Nemo Link; MD, TR, UA) are dropped.
@@ -112,9 +111,11 @@ copy that GitHub downloads for it every night, and gets anything newer live thro
    Everything lives on the `snapshot-data` branch as a single version with no history, replaced each run, so the
    repository doesn't grow; only files that changed are uploaded.
    A run can also be started by hand: *Actions → Snapshot data & deploy site → Run workflow*.
-   An extra **catch-up run every 3 hours** (cron `30 */3 * * *`) continues any backlog; it only republishes the site
-   when it actually fetched something. A run downloads for up to 5 hours (`SNAPSHOT_MINUTES`), saves, and if history
-   is still missing starts the next run by itself, so a backfill doesn't wait for the schedule.
+   A run republishes the site only when it fetched something. It downloads for up to 5 hours (`SNAPSHOT_MINUTES`),
+   saves, and if history is still missing starts the next run by itself, so a backfill doesn't wait for the schedule.
+   Good data is never replaced by a worse answer: when a request gets no answer, or a month suddenly comes back empty,
+   the saved file stays and the next run asks again. A run that gets nothing at all fails, so GitHub sends an email.
+   Each run also confirms the schedule, which GitHub otherwise switches off after 60 days without code changes.
    Each run asks ENTSO-E only for what is new or may have changed: months settled more than 5 days ago are kept as
    they are, while months with missing hours are asked again weekly for up to 90 days after they end.
    Zones in the copy (`snapshot.config.json`, from January 2019): DE_LU, FR, ES, NL, IT and its zones IT_NORD,
@@ -134,12 +135,13 @@ copy that GitHub downloads for it every night, and gets anything newer live thro
    `NODE_USE_ENV_PROXY=1 npm start` (Node 22.21+/24, uses `HTTPS_PROXY`).
 
 If the relay can't be reached (company networks often block `*.workers.dev`), the page notices it at start
-(`/health`, 6 s), says so once and works from the daily copy only; the badge reads *Live: blocked here*. The 3-hourly
-runs refresh the recent months of the copy each time, so at most a few hours are missing. A live request that gets no
+(`/health`, 6 s, while the charts already load from the copy), says so once and works from the daily copy only; the
+badge reads *Live: blocked here*. Every run refreshes the recent months of the copy, so at most some hours are missing. A live request that gets no
 answer never replaces saved data: the saved copy is shown instead.
 
-Loaded chunks (dataset × zone × month) are cached in the browser (IndexedDB). Settled months are reused;
-recent ones are refreshed.
+Chunks fetched live (dataset × zone × month) are cached in the browser (IndexedDB); when the daily copy holds a newer
+version, the copy wins. *↻ Update* first looks for a newer daily copy, then (with live access) asks ENTSO-E. The map
+and the data that colours it load only when the map is opened. The relay keeps nothing: no tokens, no answers.
 
 ## Setup
 
