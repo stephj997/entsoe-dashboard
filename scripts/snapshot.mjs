@@ -10,6 +10,7 @@ import { gzipSync, gunzipSync, strToU8, strFromU8 } from '../vendor/fflate.js';
 import { EntsoeClient, directTransport } from '../js/core/client.js';
 import { chunksFor, chunkKey, fetchChunk, DATASETS } from '../js/core/datasets.js';
 import { DAY } from '../js/core/time.js';
+import { incomplete, hourly } from '../js/core/coverage.js';
 import { newHeader, unlock, encryptBytes, decryptBytes } from '../js/core/crypto.js';
 
 const SETTLED_AFTER = 5 * DAY;
@@ -56,7 +57,7 @@ manifest.chunks ??= {};
 manifest.enc ??= {};
 manifest.partial ??= {};
 manifest.retry ??= {}; // chunks saved while some of their requests got no answer: asked again by the next run
-manifest.cov ??= {}; // share of the chunk's time span covered by its best series (monthly chunks)
+manifest.cov ??= {}; // share of the chunk's time span covered by its least complete series (monthly chunks)
 
 const exists = p => access(p).then(() => true, () => false);
 const fileOf = k => `data/chunks/${k}.json.gz${manifest.enc[k] ? '.enc' : ''}`;
@@ -83,7 +84,8 @@ function filterExcluded(data) {
   return { ...data, series: keep, partial: keep.length < data.series.length || data.warnings.some(w => [...excluded].some(z => w.includes(z))) };
 }
 
-/** Share of the chunk's span covered by its most complete series (1 = no holes). Yearly chunks: 1. */
+/** Share of the chunk's span covered by its least complete series (1 = no holes; normal silences, such as
+ *  pumping or solar at night, don't count: see js/core/coverage.js). Yearly chunks: 1. */
 function coverage(data) {
   const span = data.chunk.end - data.chunk.start;
   if (!(span > 0) || span > 40 * DAY) return 1;
@@ -93,6 +95,9 @@ function coverage(data) {
     for (const g of s.segs) { const r = RES_MS[g.r]; if (!r) return 1; ms += g.v.filter(v => v !== null).length * r; }
     best = Math.max(best, Math.min(1, ms / span));
   }
+  const hours = Math.ceil(span / 3600_000);
+  const list = hourly(data.series, data.chunk.start, hours, RES_MS);
+  if (list) for (const s of incomplete(list, hours).short) best = Math.min(best, s.share); // e.g. wind stops while the rest goes on
   return data.series.length ? best : 1; // nothing published for this zone at all: not a hole to chase
 }
 const setCov = (k, data) => {
@@ -205,8 +210,8 @@ for (const k of Object.keys(manifest.enc)) if (!manifest.chunks[k]) delete manif
 for (const o of [manifest.cov, manifest.retry]) for (const k of Object.keys(o)) if (!manifest.chunks[k]) delete o[k];
 
 // One-off: measure the holes of chunks fetched before coverage was recorded (readable ones only), and
-// mark those saved with a request that got no answer (scan 2), so the next run completes them.
-const SCAN = 2;
+// mark those saved with a request that got no answer (scan 2), so the next run completes them. Scan 3: each series on its own.
+const SCAN = 3;
 if (manifest.covScanned !== SCAN) {
   let scanned = 0;
   for (const k of Object.keys(manifest.chunks)) {

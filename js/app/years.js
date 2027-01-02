@@ -3,6 +3,7 @@
 import { resample, ENERGY_UNITS, POWER_UNITS } from '../core/frame.js';
 import { localToUtc } from '../core/time.js';
 import { PSR, GROUPS } from '../core/psr.js';
+import { incomplete } from '../core/coverage.js';
 import { areaLabel } from '../core/areas.js';
 import { INK, legendFilter } from './charts.js';
 import { state, app, displayTz, message, missingWhy } from './main.js';
@@ -18,7 +19,7 @@ let years = null;      // the other years ticked
 let refYear = null;    // the year the others are compared with (drop-down)
 const hidden = new Set(); // items switched off in "Show"
 
-let last = null; // { key, rows, list, unit, cover }
+let last = null; // { key, res: one entry per year, items, group }
 
 const isLeap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 const addDays = (s, k) => new Date(Date.parse(s + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
@@ -109,8 +110,8 @@ async function totals(from, to, group) {
   const R = resample(frame, ids, { res: 'day', tz, unit: 'MWh' });
   const hours = R.hours.reduce((a, b) => a + b, 0);
   const out = new Map();
+  const types = new Map(); // MWh per single production type, for the check of missing data
   const add = (name, v) => out.set(name, (out.get(name) ?? 0) + v);
-  let genDays = 0;
   for (const id of ids) {
     const c = R.cols[id];
     let s = 0; let n = 0;
@@ -122,10 +123,59 @@ async function totals(from, to, group) {
     else {
       const p = PSR[id.slice(4, 7)];
       add(group ? (p?.group ?? 'Other') : (p?.name ?? id), s);
-      genDays = Math.max(genDays, n);
+      types.set(id, s);
     }
   }
-  return { out, hours, cover: R.t.length ? genDays / R.t.length : 0, missing };
+  return { out, types, hours, gaps: gapsOf(frame, group), missing };
+}
+
+/** What lacks data in this period: [{ name, share of the hours with data, id: only if that type has no data at all }]. */
+function gapsOf(frame, group) {
+  const hours = Math.floor(frame.n / 4);
+  const read = ids => ids.map(id => {
+    const d = frame.col(id).data; const has = new Uint8Array(hours); let energy = 0;
+    for (let h = 0; h < hours; h++) {
+      let s = 0; let k = 0;
+      for (let q = h * 4; q < h * 4 + 4; q++) if (!Number.isNaN(d[q])) { s += Math.abs(d[q]); k++; }
+      if (k) { has[h] = 1; energy += s / k; }
+    }
+    return { id, has, energy };
+  });
+  const found = new Map();
+  const put = (name, share, id = null) => { const g = found.get(name); if (!g || share < g.share) found.set(name, { name, share, id }); };
+  const genIds = frame.ids('gen:').filter(id => /^gen:B\d\d(:cons)?$/.test(id));
+  const typeOf = id => PSR[id.slice(4, 7)];
+  // the group's name if every type in it is short, else the single type's
+  const genName = (id, short) => {
+    const g = typeOf(id)?.group;
+    const whole = group && g && genIds.every(x => x.endsWith(':cons') || typeOf(x)?.group !== g || short.some(q => q.id === x));
+    return whole ? g : (typeOf(id)?.name ?? id);
+  };
+  const border = id => `Net imports (border with ${id.slice(5).split('>').find(z => z !== state.zone) ?? id.slice(5)})`;
+  const sets = [
+    [genIds, genName, 'Generation'],
+    [frame.ids('load').filter(id => id === 'load'), () => 'Demand', 'Demand'],
+    [frame.ids('flow:'), border, 'Net imports'],
+  ];
+  for (const [ids, name, all] of sets) {
+    const { best, short } = incomplete(read(ids), hours);
+    if (best < 0.98) put(all, best);          // even the most complete series stops early
+    for (const s of short) put(name(s.id, short), s.share, s.weight === null ? s.id : null);
+  }
+  return [...found.values()].sort((a, b) => a.share - b.share);
+}
+
+/** One line per year with missing hours; items with the same share are listed together. */
+function gapLines(res) {
+  return res.map(r => {
+    // no data at all: worth a mention only if it counts in another year (or there is no other year to tell)
+    const gen = x => [...x.out].reduce((a, [n, v]) => a + (v > 0 && n !== 'Demand' && n !== 'Net imports' ? v : 0), 0);
+    const others = res.filter(x => x !== r);
+    const list = r.gaps.filter(g => !g.id || !g.id.startsWith('gen:') || !others.length || others.some(x => (x.types.get(g.id) ?? 0) >= 0.01 * gen(x)));
+    const by = new Map();
+    for (const g of list) { const p = Math.floor(g.share * 100); by.set(p, [...(by.get(p) ?? []), g.name]); }
+    return by.size ? `<b>${r.year}</b>: ${[...by].map(([p, names]) => `${esc(names.join(', '))} ${p} %`).join(' · ')}` : '';
+  }).filter(Boolean);
 }
 
 let runSeq = 0;
@@ -228,12 +278,16 @@ function draw() {
   const chg = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && b !== 0 ? (a - b) / Math.abs(b) : NaN);
   const pc = v => (Number.isFinite(v) ? `<b class="chg ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${fmtNum(v * 100, 1)} %</b>` : '–');
   const earlier = res.filter(r => r !== L).reverse();
-  const cov = res.filter(r => r.cover < 0.95).map(r => `${r.year}: generation data for ${Math.round(r.cover * 100)} % of the days`);
+  const gaps = gapLines(res);
   const miss = res.flatMap(r => r.missing || []);
+  const warn = $('yrWarn');
+  warn.className = gaps.length ? 'status warn' : 'status';
+  warn.innerHTML = gaps.length ? `<b>Some data is missing, so these totals may be too low.</b> Share of the period's hours with data: ${gaps.join('; ')}. ` +
+    `${miss.length ? `${missingWhy(miss).short}. ` : ''}<i>↻ Update</i> asks ENTSO-E for the missing hours. A source that closed or started in that time shows here too.` : '';
   $('yrTable').innerHTML = `<div class="chartbox sumbox"><h4><span class="ttl">Totals</span><span class="sub">${u.energy ? `total ${esc(u.unit)}` : `average ${esc(u.unit)}`} over each year's dates · change = (${L.year} / year) − 1</span><button type="button" class="btn vbtn yr-csv">Download CSV</button></h4>
     <div class="tablewrap"><table class="data stack"><thead><tr><th>Item</th>${res.map(r => `<th>${r.year}<small>${esc(fmtDay(r.from))} → ${esc(fmtDay(r.to))}${r.move ? ` (${r.move > 0 ? '+' : ''}${r.move} d)` : ''}</small></th>`).join('')}${earlier.map(r => `<th>${L.year} vs ${r.year}</th>`).join('')}</tr></thead>
     <tbody>${items.map(n => `<tr><td>${esc(n)}</td>${res.map(r => `<td>${val(r, n) === null ? '–' : fmtNum(val(r, n), Math.abs(val(r, n)) < 10 ? 2 : 0)}</td>`).join('')}${earlier.map(r => `<td>${pc(chg(val(L, n), val(r, n)))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="vnote">Click a legend year to show only that year (Ctrl/Cmd+click for more); click outside the chart for all. Storage (consumption) is pumping, so it is negative; net imports are negative when the zone exported more.${cov.length ? ` <b>Incomplete:</b> ${esc(cov.join('; '))}.${miss.length ? ` ${missingWhy(miss).short}.` : ''}` : ''}</p></div>`;
+    <p class="vnote">Click a legend year to show only that year (Ctrl/Cmd+click for more); click outside the chart for all. Storage (consumption) is pumping, so it is negative; net imports are negative when the zone exported more.</p></div>`;
   $('yrTable').querySelector('.yr-csv').onclick = () => {
     const lines = [['item', ...res.map(r => `${r.year} ${u.unit}`), ...earlier.map(r => `${L.year} vs ${r.year} %`)].join(',')];
     for (const n of items) lines.push([`"${n}"`, ...res.map(r => (val(r, n) === null ? '' : val(r, n).toFixed(3))), ...earlier.map(r => { const v = chg(val(L, n), val(r, n)); return Number.isFinite(v) ? (v * 100).toFixed(2) : ''; })].join(','));

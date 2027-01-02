@@ -75,7 +75,9 @@ imbalance prices, with hourly detail across days, weeks or months.
   by 90° when the bars are too narrow for it). The *Reference year* is chosen in a drop-down (any year from 2015); any number of other years,
   earlier or later, are ticked next to it (*all* / *none*). *Show* picks the items to draw (e.g. without demand, or
   generation only). A table gives the change of the reference year against each other year (CSV). Energy units give
-  totals, power units averages; *Match weekdays* moves the other years to the reference year's weekdays.
+  totals, power units averages; *Match weekdays* moves the other years to the reference year's weekdays. A yellow
+  note above the chart lists the sources with missing hours, each checked on its own (rules in `js/core/coverage.js`,
+  which the nightly download uses too: a month where one source is missing is asked again every week for 90 days).
 - **Heatmap**: hour of day × day for any metric.
 - **Events**: dunkelflaute finder (rolling wind/solar capacity factor below a threshold), extreme hours
   (prices, load, residual load, imports, renewable share) with context, negative-price runs. "Show" jumps the

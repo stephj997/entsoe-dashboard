@@ -353,5 +353,23 @@ await test('compare years: days are paired by calendar date across 29 February',
   assert.equal(pairDays('2026-12-30', '2025-12-30', 4).at(-1), 3);      // across New Year
 });
 
+await test('coverage: a source that stops is found; pumping, nights and small plants are not', async () => {
+  const { incomplete, hourly } = await import('../js/core/coverage.js');
+  const H = 240;
+  const mk = (id, mw, on) => { const has = Uint8Array.from({ length: H }, (_, h) => +on(h)); return { id, has, energy: has.reduce((a, b) => a + b, 0) * mw }; };
+  const list = [
+    mk('gen:B04', 5000, () => true),
+    mk('gen:B19', 9000, h => h < 60),                         // wind stops after 60 hours
+    mk('gen:B16', 2000, h => h % 24 > 7 && h % 24 < 16),      // solar: nothing at night
+    mk('gen:B10:cons', 3000, h => h > 200), mk('gen:B10', 3000, h => h < 50),
+    mk('gen:B06', 20, h => h < 10),                           // tiny oil plant
+  ];
+  const r = incomplete(list, H);
+  assert.equal(r.best, 1);
+  assert.deepEqual(r.short.map(s => [s.id, s.share]), [['gen:B19', 0.25]]);
+  const s = hourly([{ id: 'x', segs: [{ s: 0, r: 'PT15M', v: [4, 4, null, null, null, null, null, null, 8] }] }], 0, 3, { PT15M: 9e5 });
+  assert.deepEqual([...s[0].has], [1, 0, 1]); assert.equal(s[0].energy, 4);
+});
+
 console.log(failures ? `\n${failures} failed` : '\nall passed');
 process.exit(failures ? 1 : 0);

@@ -689,7 +689,7 @@ function renderAvailability() {
   const areas = m.areas || [];
   host.innerHTML = `<div class="tablewrap"><table class="data avail"><thead><tr><th>Zone</th>${years.map(y => `<th>${y}</th>`).join('')}</tr></thead>
     <tbody>${areas.map(a => `<tr><td>${esc(AREA_BY_KEY[a]?.label ?? a)}</td>${years.map(y => cell(a, y)).join('')}</tr>`).join('')}</tbody></table></div>
-    <p class="vnote">✓ complete · <b>gaps</b>: some hours were never published by ENTSO-E (hover for the months; they are checked again every week for 3 months, in case the operator publishes them late) · <b>%</b>: still being downloaded · –: not yet. Counts prices, load, generation and cross-border flows. Updated ${m.generated ? new Date(m.generated).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '–'}.</p>`;
+    <p class="vnote">✓ complete · <b>gaps</b>: some hours, or one source, are missing on ENTSO-E (hover for the months; they are checked again every week for 3 months, in case the operator publishes them late) · <b>%</b>: still being downloaded · –: not yet. Counts prices, load, generation and cross-border flows. Updated ${m.generated ? new Date(m.generated).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '–'}.</p>`;
 }
 
 const RAW_RE = /^(gen:B\d\d(:cons)?|load(:fcst)?|price(:\w+)?|cap:B\d\d|wsf:B\d\d|flow:.*|sched:.*|netpos|hydro|imb(:\w+)?|imbvol)$/;
