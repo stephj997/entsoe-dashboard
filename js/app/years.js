@@ -89,7 +89,12 @@ export function renderYears() {
   requestAnimationFrame(() => { if (pendingDraw) draw(); chart?.resize(); }); // the tab is visible now: use its real size
 }
 let pendingDraw = false;
-export function resizeYears() { chart?.resize(); }
+export function resizeYears() {
+  if (!chart || !last || chart.getWidth() === chart.getDom().offsetWidth || !chart.getDom().offsetWidth) { chart?.resize(); return; }
+  const selected = chart.getOption()?.legend?.[0]?.selected; // a new width can need another label size: draw again, same years shown
+  draw();
+  if (selected) chart.setOption({ legend: { selected } });
+}
 
 /** Totals (MWh) per Balance item for one year's dates, with how complete the data is. */
 async function totals(from, to, group) {
@@ -164,6 +169,23 @@ function drawShow(all) {
   $('yrShow').querySelector('[data-gen]').onclick = () => { hidden.clear(); ['Demand', 'Net imports', 'Storage (consumption)'].forEach(n => hidden.add(n)); draw(); };
 }
 
+// The totals written on the bars. Change these to restyle them.
+const BAR_LABEL = { max: 14, min: 9, weight: 700, gap: 7 }; // largest / smallest size, boldness, space from the bar (px)
+const barText = v => (v === null ? '' : fmtNum(v, Math.abs(v) < 10 ? 1 : 0));
+
+// Picks the largest size that fits the bars: upright if the text fits the bar's width, else turned by 90°.
+function fitLabels(values, width, nItems, nYears, font) {
+  const slot = (width - 80) / Math.max(1, nItems) * (nYears > 6 ? 0.86 : 0.8) / nYears; // px for one bar
+  const ctx = document.createElement('canvas').getContext('2d');
+  const wide = (list, size) => { ctx.font = `${BAR_LABEL.weight} ${size}px ${font}`; return Math.max(0, ...list.map(v => ctx.measureText(barText(v)).width)); };
+  let size = BAR_LABEL.max;
+  while (size > 12 && wide(values, size) > slot) size--;
+  const turned = wide(values, size) > slot;
+  if (turned) size = Math.max(BAR_LABEL.min, Math.min(BAR_LABEL.max, Math.floor(slot)));
+  const room = list => (list.length ? BAR_LABEL.gap + (turned ? wide(list, size) : size) : 0);
+  return { size, turned, above: room(values.filter(v => v >= 0)), below: room(values.filter(v => v < 0)) };
+}
+
 function draw() {
   if (!last) return;
   const { res } = last;
@@ -177,21 +199,26 @@ function draw() {
   pendingDraw = false;
   if (!chart || chart.getDom() !== host) { chart?.dispose(); chart = echarts.init(host); legendFilter(chart); }
   chart.resize();
-  const many = res.length > 2;
+  const font = getComputedStyle(document.body).fontFamily;
+  const fit = fitLabels(res.flatMap(r => items.map(n => val(r, n))).filter(Number.isFinite), host.offsetWidth, items.length, res.length, font);
+  // above a positive bar, below a negative one
+  const labelAt = v => (v < 0
+    ? { position: 'bottom', align: fit.turned ? 'right' : 'center', verticalAlign: fit.turned ? 'middle' : 'top' }
+    : { position: 'top', align: fit.turned ? 'left' : 'center', verticalAlign: fit.turned ? 'middle' : 'bottom' });
   const opt = {
     animationDuration: 300,
-    textStyle: { fontFamily: getComputedStyle(document.body).fontFamily },
-    xAxis: { type: 'category', data: items, axisLabel: { color: INK.secondary, interval: 0, rotate: items.length > 9 ? 30 : 0, fontSize: 11 }, axisTick: { alignWithLabel: true } },
-    yAxis: { type: 'value', name: u.unit, nameTextStyle: { color: INK.secondary }, axisLabel: { color: INK.secondary, formatter: v => fmtNum(v) }, splitLine: { lineStyle: { color: INK.grid ?? 'rgba(127,127,127,.15)' } } },
+    textStyle: { fontFamily: font },
+    xAxis: { type: 'category', data: items, axisLabel: { color: INK.secondary, interval: 0, rotate: items.length > 9 ? 30 : 0, fontSize: 11, margin: 8 + fit.below }, axisTick: { alignWithLabel: true } },
+    yAxis: { type: 'value', name: u.unit, nameTextStyle: { color: INK.secondary, align: 'right', padding: [0, 8, 0, 0] }, axisLabel: { color: INK.secondary, formatter: v => fmtNum(v) }, splitLine: { lineStyle: { color: INK.grid ?? 'rgba(127,127,127,.15)' } } },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: v => (v === null || v === undefined ? 'no data' : `${fmtNum(v, Math.abs(v) < 10 ? 2 : 0)} ${u.unit}`) },
     legend: { top: 0, textStyle: { color: INK.secondary } },
-    grid: { left: 64, right: 16, top: 40, bottom: items.length > 9 ? 80 : 40, containLabel: false },
+    grid: { left: 64, right: 16, top: 40 + fit.above, bottom: (items.length > 9 ? 80 : 40) + fit.below, containLabel: false },
     dataZoom: [],
     series: res.map((r, k) => ({
       name: r.year === ref() ? `${r.year} (reference)` : String(r.year), type: 'bar', barGap: res.length > 6 ? '4%' : '8%', barCategoryGap: res.length > 6 ? '14%' : '22%',
       itemStyle: { color: r.year === ref() ? YEAR_COLORS[0] : YEAR_COLORS[1 + (res.filter(x => x.year !== ref()).indexOf(r) % (YEAR_COLORS.length - 1))], borderRadius: [3, 3, 0, 0] }, // reference year in blue
-      label: { show: true, position: 'top', rotate: many ? 90 : 0, align: many ? 'left' : 'center', verticalAlign: 'middle', distance: 4, fontSize: res.length > 6 ? 8 : 10, color: INK.secondary, formatter: p => (p.value === null ? '' : fmtNum(p.value, Math.abs(p.value) < 10 ? 1 : 0)) },
-      data: items.map(n => val(r, n)),
+      label: { show: true, rotate: fit.turned ? 90 : 0, distance: BAR_LABEL.gap, fontSize: fit.size, fontWeight: BAR_LABEL.weight, color: INK.primary ?? INK.secondary, formatter: p => barText(p.value) },
+      data: items.map(n => { const v = val(r, n); return { value: v, label: labelAt(v) }; }),
     })),
   };
   chart.setOption(opt, true);

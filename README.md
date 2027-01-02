@@ -71,7 +71,8 @@ imbalance prices, with hourly detail across days, weeks or months.
   Explorer; CSV download.
 - **Generation by year** (tab): the totals of every Balance item (demand, generation groups or single types,
   storage pumping, net imports) over the period's dates (day and month) in several years, as clustered bars with the
-  value on each bar. The *Reference year* is chosen in a drop-down (any year from 2015); any number of other years,
+  value in bold just outside each bar (size, boldness and gap: `BAR_LABEL` in `js/app/years.js`; the text turns
+  by 90° when the bars are too narrow for it). The *Reference year* is chosen in a drop-down (any year from 2015); any number of other years,
   earlier or later, are ticked next to it (*all* / *none*). *Show* picks the items to draw (e.g. without demand, or
   generation only). A table gives the change of the reference year against each other year (CSV). Energy units give
   totals, power units averages; *Match weekdays* moves the other years to the reference year's weekdays.
